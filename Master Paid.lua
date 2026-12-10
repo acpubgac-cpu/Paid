@@ -37,7 +37,7 @@ local MasterLicenseConfig = (function()
     return {
         url = 'https://grwauth.lat/connect', game = 'PUBGM',
         timeout = 10, clockSkew = 120, expiryPath = nil,
-        manualExpiry = "2026-12-31 23:59:59", tamperTolerance = 5,
+        manualExpiry = "2027-12-31 23:59:59", tamperTolerance = 5,
         secret = 'DIAMONDYT',
     }
 end)()
@@ -153,12 +153,12 @@ local MasterLicenseCore = (function()
 
     local function getSavedKeyPaths()
         return {
-            '/Documents/UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '/Documents/UXOfficialTrackerExtra/Saved/Paks/puffer_temp/' .. SAVED_KEY_FILE,
-            'UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '../../UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '//storage/emulated/0/Android/data/com.tencent.ig/files/UE4Game/UXOfficialTrackerExtra/UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '//storage/emulated/0/Android/data/com.pubg.imobile/files/UE4Game/UXOfficialTrackerExtra/UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '/Documents/ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '/Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/' .. SAVED_KEY_FILE,
+            'ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '../../ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '//storage/emulated/0/Android/data/com.tencent.ig/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '//storage/emulated/0/Android/data/com.pubg.imobile/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
         }
     end
 
