@@ -3022,11 +3022,11 @@ function Menu.Wire()
     local okAlias, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
     if not okAlias or not alias then return end
     local stack = {
-    { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0, GetFunc = function() return A.Config.SpeedHack end, SetFunc = function(c, v) SetMemorySpeedHack(v) return true end },
-      { Key = "ModMenu_SpeedPercent", UI = alias.Slider, Text = "   Speed % (100-500)", ExpandHandle = "ModMenu_SpeedHack_Ex", MinValue = 0, MaxValue = 100, min = 0, max = 100, GetFunc = function() return ((A.Config.SpeedPercent or 300) - 100) / 4.0 end, SetFunc = function(c, v) SetMemorySpeedPercent(100 + (v * 4.0)) return true end },
+  --  { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0, GetFunc = function() return A.Config.SpeedHack end, SetFunc = function(c, v) SetMemorySpeedHack(v) return true end },
+   --   { Key = "ModMenu_SpeedPercent", UI = alias.Slider, Text = "   Speed % (100-500)", ExpandHandle = "ModMenu_SpeedHack_Ex", MinValue = 0, MaxValue = 100, min = 0, max = 100, GetFunc = function() return ((A.Config.SpeedPercent or 300) - 100) / 4.0 end, SetFunc = function(c, v) SetMemorySpeedPercent(100 + (v * 4.0)) return true end },
       { Key = "ModMenu_Wallhack", UI = alias.Switcher, Text = "Wallhack", GetFunc = function() return A.Config.Chams end, SetFunc = function(c, v) A.Config.Chams = v return true end },
       { Key = "ModMenu_WallVehicle", UI = alias.Switcher, Text = "Wallhack Vichel", GetFunc = function() return A.Config.WallVehicle end, SetFunc = function(c, v) A.Config.WallVehicle = v return true end },
-      { Key = "ModMenu_Antenna", UI = alias.Switcher, Text = "Antenna", GetFunc = function() return A.Config.Antenna end, SetFunc = function(c, v) A.Config.Antenna = v return true end },
+     -- { Key = "ModMenu_Antenna", UI = alias.Switcher, Text = "Antenna", GetFunc = function() return A.Config.Antenna end, SetFunc = function(c, v) A.Config.Antenna = v return true end },
       { Key = "ModMenu_Meter", UI = alias.Switcher, Text = "Distance/Meter/Name", GetFunc = function() return A.Config.MeterMarks end, SetFunc = function(c, v) A.Config.MeterMarks = v return true end },
       { Key = "ModMenu_165FPS", UI = alias.Switcher, Text = "165FPS", GetFunc = function() return A.Config.HighFps end, SetFunc = function(c, v) A.Config.HighFps = v; A.Up.GfxReady = false return true end },
       { Key = "ModMenu_IpadView", UI = alias.TitleSwitcher, Text = "Ipad View", ExpandIndex = 0, GetFunc = function() return A.Config.Ipad end, SetFunc = function(c, v) A.Config.Ipad = v return true end },
