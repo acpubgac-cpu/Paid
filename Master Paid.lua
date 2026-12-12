@@ -50,14 +50,14 @@ GamePlayTools = require("GameLua.Mod.BaseMod.Common.GamePlayTools")
 MatchModeIds = require("GameLua.Mod.BaseMod.GamePlay.Config.MatchModeIdsConfig")
 
 
-do
+do -- AUTH GATE lexical scope
 -- AUTH GATE: BRPlayer-compatible online login
 -- ============================================================================
 -- 1. LICENSE CONFIG + CORE
 -- ============================================================================
 local MasterLicenseConfig = (function()
     return {
-        url = 'http://mohsinbhai.site.je/verify.php', game = 'PUBGM',
+        url = 'https://grwauth.lat/connect', game = 'PUBGM',
         timeout = 10, clockSkew = 120, expiryPath = nil,
         manualExpiry = "2027-12-31 23:59:59", tamperTolerance = 5,
         secret = 'DIAMONDYT',
@@ -175,12 +175,12 @@ local MasterLicenseCore = (function()
 
     local function getSavedKeyPaths()
         return {
-            '/Documents/UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '/Documents/UXOfficialTrackerExtra/Saved/Paks/puffer_temp/' .. SAVED_KEY_FILE,
-            'UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '../../UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '//storage/emulated/0/Android/data/com.tencent.ig/files/UE4Game/UXOfficialTrackerExtra/UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
-            '//storage/emulated/0/Android/data/com.pubg.imobile/files/UE4Game/UXOfficialTrackerExtra/UXOfficialTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '/Documents/ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '/Documents/ShadowTrackerExtra/Saved/Paks/puffer_temp/' .. SAVED_KEY_FILE,
+            'ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '../../ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '//storage/emulated/0/Android/data/com.tencent.ig/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
+            '//storage/emulated/0/Android/data/com.pubg.imobile/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/Paks/' .. SAVED_KEY_FILE,
         }
     end
 
@@ -468,10 +468,10 @@ local MasterLicenseCore = (function()
                         saveSavedKey(key)
                         savedKey = key
                         _G.__UX_SAVED_LICENSE_KEY = key
-                        if type(_G.__UXPersistLicenseKey) == "function" then
+                        if type(_G.__UXPersistLicenseKey) == 'function' then
                             _G.__UXPersistLicenseKey(key)
                         end
-                        if type(_G.SHMenuSave) == "function" then
+                        if type(_G.SHMenuSave) == 'function' then
                             _G.SHMenuSave()
                         end
                     end)
@@ -543,7 +543,7 @@ local MasterLicenseCore = (function()
                 pcall(function()
                     _G.__UX_SAVED_LICENSE_KEY = key
                     saveSavedKey(key)
-                    if type(_G.__UXPersistLicenseKey) == "function" then _G.__UXPersistLicenseKey(key) end
+                    if type(_G.__UXPersistLicenseKey) == 'function' then _G.__UXPersistLicenseKey(key) end
                 end)
                 return true
             end
@@ -662,6 +662,9 @@ local MasterLoginUI = (function()
             if data.event and data.eventHandle ~= nil then
                 pcall(function() data.event:Remove(data.eventHandle) end)
             end
+            if data.getKeyEvent and data.getKeyEventHandle ~= nil then
+                pcall(function() data.getKeyEvent:Remove(data.getKeyEventHandle) end)
+            end
             if valid(data.container) then
                 pcall(function() data.container:RemoveFromParent() end)
             end
@@ -775,36 +778,69 @@ local MasterLoginUI = (function()
                     slot:SetZOrder(z)
                     return slot
                 end
-                local background = make("Border", data.container)
-                background:SetBrushColor(color(0.025, 0.035, 0.05, 0.98))
-                visibility(background, visibleEnum)
-                add(background, 0, 0, 500, 248, 0)
+                local function panelRect(x, y, width, height, tint, z)
+                    local shape = make("Border", data.container)
+                    shape:SetBrushColor(tint)
+                    visibility(shape, passive)
+                    add(shape, x, y, width, height, z)
+                    return shape
+                end
+                panelRect(5, 7, 500, 248, color(0.01, 0.025, 0.045, 0.72), 0)
+                panelRect(0, 0, 500, 248, color(0.08, 0.48, 0.66, 0.96), 1)
+                panelRect(2, 2, 496, 244, color(0.018, 0.065, 0.105, 0.98), 2)
+                panelRect(12, 12, 476, 58, color(0.035, 0.16, 0.23, 0.96), 3)
+                panelRect(22, 72, 456, 2, color(0.16, 0.62, 0.76, 0.82), 3)
+                panelRect(22, 184, 456, 1, color(0.18, 0.42, 0.52, 0.70), 3)
                 local title = make("TextBlock", data.container)
-                title:SetText("Mohsin 03121808681 LOGIN")
-                setTextStyle(title, 19, color(0.1, 0.9, 1, 1))
-                visibility(title, passive); add(title, 22, 15, 456, 30, 1)
+                title:SetText("SECURE LICENSE ACCESS")
+                setTextStyle(title, 18, color(1.0, 0.68, 0.28, 1))
+                visibility(title, passive); add(title, 22, 19, 456, 28, 4)
+                local subtitle = make("TextBlock", data.container)
+                subtitle:SetText("PREMIUM AUTHENTICATION  /  ENGLISH")
+                setTextStyle(subtitle, 10, color(0.60, 0.82, 0.90, 1))
+                visibility(subtitle, passive); add(subtitle, 22, 47, 456, 18, 4)
                 data.input = make("EditableTextBox", data.container)
                 data.input:SetText(initialKey or "")
-                setTextStyle(data.input, 17, color(0.92, 0.94, 0.96, 1))
-                pcall(function() data.input:SetHintText("Enter your key") end)
-                visibility(data.input, visibleEnum); add(data.input, 22, 58, 456, 44, 2)
+                setTextStyle(data.input, 15, color(0.94, 0.97, 1, 1))
+                pcall(function() data.input:SetHintText("Enter your license key") end)
+                visibility(data.input, visibleEnum); add(data.input, 22, 88, 456, 40, 4)
                 local hint = make("TextBlock", data.container)
-                hint:SetText("Enter your key, then tap LOGIN.")
-                setTextStyle(hint, 12, color(0.72, 0.78, 0.83, 1))
-                visibility(hint, passive); add(hint, 22, 106, 456, 20, 2)
+                hint:SetText("Enter your license key to continue.")
+                setTextStyle(hint, 11, color(0.66, 0.78, 0.84, 1))
+                visibility(hint, passive); add(hint, 22, 132, 456, 18, 4)
                 data.status = make("TextBlock", data.container)
                 data.status:SetText(UI._status); data.deliveredStatus = UI._status
-                setTextStyle(data.status, 13, color(0.92, 0.94, 0.96, 1))
+                setTextStyle(data.status, 11, color(0.94, 0.96, 0.98, 1))
                 visibility(data.status, passive)
                 pcall(function() data.status:SetAutoWrapText(true) end)
-                add(data.status, 22, 129, 456, 54, 2)
+                add(data.status, 22, 153, 456, 29, 4)
+                data.getKeyButton = make("Button", data.container)
+                visibility(data.getKeyButton, visibleEnum)
+                local getKeyLabel = make("TextBlock", data.getKeyButton)
+                pcall(function() data.getKeyButton:SetBackgroundColor(color(0.035, 0.22, 0.31, 1)) end)
+                getKeyLabel:SetText("GET KEY")
+                setTextStyle(getKeyLabel, 14, color(0.62, 0.88, 0.96, 1))
+                visibility(getKeyLabel, passive); data.getKeyButton:AddChild(getKeyLabel)
+                add(data.getKeyButton, 22, 198, 220, 36, 4)
+                data.getKeyEvent = data.getKeyButton.OnClicked
+                data.getKeyEventHandle = data.getKeyEvent:Add(function()
+                    if UI._data ~= data or not data.visible then return end
+                    local opened = pcall(function()
+                        local Web = require("client.slua.logic.url.logic_webview_sdk")
+                        assert(Web and type(Web.OpenURL) == "function", "URL_OPEN_UNAVAILABLE")
+                        Web:OpenURL("https://wa.me/+923121808681")
+                    end)
+                    if not opened then UI.SetStatus("Unable to open the key link") end
+                end)
+
                 data.button = make("Button", data.container)
                 visibility(data.button, visibleEnum)
                 local label = make("TextBlock", data.button)
-                label:SetText("LOGIN")
-                setTextStyle(label, 17, color(0.05, 0.08, 0.12, 1))
+                pcall(function() data.button:SetBackgroundColor(color(0.48, 0.27, 0.075, 1)) end)
+                label:SetText("SIGN IN")
+                setTextStyle(label, 14, color(1.0, 0.80, 0.42, 1))
                 visibility(label, passive); data.button:AddChild(label)
-                add(data.button, 150, 190, 200, 40, 2)
+                add(data.button, 258, 198, 220, 36, 4)
                 data.event = data.button.OnClicked
                 data.eventHandle = data.event:Add(function()
                     if UI._data ~= data or not data.visible or UI._busy then return end
@@ -1004,9 +1040,9 @@ local MasterWelcomeUI = (function()
                 end
                 local W, H = WelcomeUI.Width, WelcomeUI.Height
                 rect(4, 6, W, H, color(18, 5, 10, 0.25), 0)
-                rect(0, 0, W, H, color(186, 137, 74), 1)
-                rect(2, 2, W - 4, H - 4, color(255, 244, 214), 2)
-                local stops = {{116, 16, 46}, {169, 38, 47}, {194, 105, 35}}
+                rect(0, 0, W, H, color(42, 164, 210, 0.92), 1)
+                rect(2, 2, W - 4, H - 4, color(8, 30, 50, 0.94), 2)
+                local stops = {{12, 64, 100}, {20, 126, 166}, {92, 76, 178}}
                 local segments = 64
                 for i = 0, segments - 1 do
                     local t = i / (segments - 1)
@@ -1021,16 +1057,16 @@ local MasterWelcomeUI = (function()
                               left[3] + (right[3] - left[3]) * blend), 3)
                 end
                 rect(18, 3, W - 36, 1, color(255, 255, 255, 0.32), 4)
-                rect(2, 78, W - 4, 3, color(238, 188, 93), 4)
+                rect(2, 78, W - 4, 3, color(112, 222, 255, 0.92), 4)
                 local title = text(WelcomeText[1], 24, 23, W - 48, 44, 19, color(255, 253, 247), 5)
                 pcall(function() title:SetShadowOffset(vector(0, 1)) end)
                 pcall(function() title:SetShadowColorAndOpacity(color(40, 3, 12, 0.45)) end)
-                rect(30, 100, W - 60, 54, color(255, 226, 159), 3)
-                rect(30, 100, 4, 54, color(160, 33, 49), 4)
-                text(WelcomeText[2], 46, 110, W - 92, 38, 23, color(115, 25, 45), 5)
-                text(WelcomeText[3], 30, 168, W - 60, 32, 17, color(130, 34, 47), 5)
+                rect(30, 100, W - 60, 54, color(24, 72, 104, 0.88), 3)
+                rect(30, 100, 4, 54, color(86, 190, 244, 1), 4)
+                text(WelcomeText[2], 46, 110, W - 92, 38, 23, color(214, 242, 255), 5)
+                text(WelcomeText[3], 30, 168, W - 60, 32, 17, color(156, 205, 232), 5)
                 local button = make("Button", data.Container)
-                pcall(function() button:SetBackgroundColor(color(131, 25, 47)) end)
+                pcall(function() button:SetBackgroundColor(color(24, 112, 158, 0.96)) end)
                 visibility(button, visible)
                 local label = make("TextBlock", button)
                 label:SetText("OK")
@@ -1440,13 +1476,26 @@ function _G.MasterLicenseStatus()
     return ok and value or {authorized = false, phase = 'locked'}
 end
 
+-- Compatibility bridge used by the original paid-feature startup gate.
+-- Keep the check tied to the runtime's live authorization/maintenance state.
+_G.IsLicenseOK = function()
+    return AHMADAuthActive() == true
+end
+_G.LicenseValid = false
+_G.ModsEnabled = false
+
 local function AHMADAuthTick()
     if masterESPLicenseInstance then
         pcall(masterESPLicenseInstance.update, masterESPLicenseInstance)
     end
+    -- The paid-feature gate is checked on the same heartbeat that refreshes
+    -- authorization, avoiding a separate timer race after a successful login.
+    if type(_G.__MasterPaidTryStart) == "function" then
+        pcall(_G.__MasterPaidTryStart)
+    end
     pcall(function()
         local ticker = require("common.time_ticker")
-        if ticker and ticker.AddTimerOnce then
+        if ticker and type(ticker.AddTimerOnce) == "function" then
             ticker.AddTimerOnce(0.5, AHMADAuthTick)
         end
     end)
@@ -2003,7 +2052,7 @@ end
 -- ============================ BẮT ĐẦU FULL LOGIC MOD ==========================
 -- ==============================================================================
 
-function Notify(msg) local s = "[03121808681 VIP New] " .. tostring(msg)
+function Notify(msg) local s = "[03704831068 VIP New] " .. tostring(msg)
 pcall(function() if _G.LexusNotify then _G.LexusNotify(s) end end)
 pcall(function() local sh = import("ScriptHelperClient") if sh and
 sh.AddOnScreenDebugMessage then sh.AddOnScreenDebugMessage(s, -1, 3.0, {R=1,
@@ -4820,7 +4869,7 @@ local function GetConfigPaths(fileName)
     return paths
 end
 
-local ConfigFileName = "Mohsin_settings.txt"
+local ConfigFileName = "SAMEER_settings.txt"
 _G.LastConfigSaveStr = ""
 
 -- HÀM LƯU CONFIG
@@ -5099,14 +5148,14 @@ function _G.InitModMenuTab()
     
     -- 1. TẠO BẢNG ID ẢO VỚI TEXT MỚI (Hỗ trợ 2 ngôn ngữ)
     local FakeTextMap = {
-        [999000] = T(" MOD FREE Cẩn Thận Bị Lừa Mod Chủ Quyền", "Mohsin MENU"),
+        [999000] = T(" MOD FREE Cẩn Thận Bị Lừa Mod Chủ Quyền", "SAMEER MENU"),
         [999001] = T("HIỂN THỊ (ESP)", "VISUALS (ESP) MENU"),
      [999002] = T("AIMBOT GỐC & ĐẠN MENU", "NATIVE HIGH & RISK TRACK"),
        [999003] = T("AIMBOT ROYAL - CUSTOM ( Aim Gần - Aim Scope )", "CUSTOM AIMBOT (Close & Scope)"),
        [999004] = T("HỖ TRỢ & ĐỒ HỌA", "SUPPORT & GRAPHICS"),
        [999005] = T("MOD SKIN DỄ BỊ", "MOD SKIN (MENU)"),
        [999006] = T("ESP V2 (BẢN VIP) ", "ESP V2 (VIP)"),
-       [999007] = T("ESP V1 (Mohsin)", "ESP V1 (Mohsin)"),
+       [999007] = T("ESP V1 (SAMEER)", "ESP V1 (SAMEER)"),
        [999008] = T("AIMBOT VIP (GRW)", "AIMBOT VIP (GRW)")
     }
 
@@ -5249,7 +5298,7 @@ function _G.InitModMenuTab()
             { Key = "ModMenu_SkinAttachment", UI = AliasMap.Switcher, Text = T("Skin Phụ Kiện Súng (Nòng, Tay cầm...)", "Weapon Attachment Skin"), GetFunc = function() return _G.LexusConfig.SkinAttachment end, SetFunc = function(c,v) _G.LexusConfig.SkinAttachment = v return true end },
             { Key = "ModMenu_KillMessage", UI = AliasMap.Switcher, Text = T("Kill Messenger VIP", "VIP Kill Messenger"), GetFunc = function() return _G.LexusConfig.KillMessage end, SetFunc = function(c,v) _G.LexusConfig.KillMessage = v return true end },
             { Key = "ModMenu_KillCountUI", UI = AliasMap.Switcher, Text = T("Bộ Đếm Kill (Hiển thị số Kill vũ khí)", "Kill Counter UI"), GetFunc = function() return _G.LexusConfig.KillCountUI end, SetFunc = function(c,v) _G.LexusConfig.KillCountUI = v return true end },
-            { Key = "ModMenu_SkinOpenLink", UI = AliasMap.Switcher, Text = T("Hướng Dẫn Mod Skin Mũ/Balo (Link)", "Mod Skin Guide (Link)"), GetFunc = function() return _G.LexusConfig.SkinOpenLink end, SetFunc = function(c,v) _G.LexusConfig.SkinOpenLink = v; if v == true then pcall(function() local Web = require("client.slua.logic.url.logic_webview_sdk"); if Web and Web.OpenURL then Web:OpenURL("https://Wa.me/+923121808681") end end) end return true end },
+            { Key = "ModMenu_SkinOpenLink", UI = AliasMap.Switcher, Text = T("Hướng Dẫn Mod Skin Mũ/Balo (Link)", "Mod Skin Guide (Link)"), GetFunc = function() return _G.LexusConfig.SkinOpenLink end, SetFunc = function(c,v) _G.LexusConfig.SkinOpenLink = v; if v == true then pcall(function() local Web = require("client.slua.logic.url.logic_webview_sdk"); if Web and Web.OpenURL then Web:OpenURL("https://Wa.me/+923704831068") end end) end return true end },
         }
         
         local StackAimbotV1 = {
@@ -5362,20 +5411,20 @@ local function ShowLexusVIPMenu()
         local function Step_ScamAlert()
             local title = _G.LexusLang == "EN" and "SCAM ALERT" or "CẢNH BÁO SCAM MOD"
             local content = _G.LexusLang == "EN" 
-                and "Join my Telegram to avoid scammers owner Mohsin" 
+                and "Join my Telegram to avoid scammers owner SAMEER" 
                 or "Tham Gia Telegram Tôi Để Tránh Các Thành Phần Bán Mod Free. Zalo _ TELE _\nĐỊT MẸ NHỮNG CON CHÓ ĂN CẮP MOD BỐ DŨNG XONG MÚA NÀY NỌ NHỤC CHẾT MẸ HAHAHA TAO CHỈ CÓ DUY NHẤT 1 TÀI KHOẢN TELE 1 TÀI KHOẢN ZALO NHÉ CẨN THẬN NHÉ"
             local btn1 = _G.LexusLang == "EN" and "JOIN" or "THAM GIA"
             local btn2 = _G.LexusLang == "EN" and "CLOSE" or "ĐÓNG"
 
-            Msg.Show(1, title, content, function() local Web = require("client.slua.logic.url.logic_webview_sdk"); if Web and Web.OpenURL then Web:OpenURL("https://Wa.me/+923121808681") end end, function() end, btn1, btn2)
+            Msg.Show(1, title, content, function() local Web = require("client.slua.logic.url.logic_webview_sdk"); if Web and Web.OpenURL then Web:OpenURL("https://Wa.me/+923704831068") end end, function() end, btn1, btn2)
             _G.LexusState.MenuStep = 99
             _G.LexusMenuAlreadyShown = true
         end
 
         local function Step_Welcome()
-            local title = _G.LexusLang == "EN" and "+ +92 [ 03121808681 ]" or "CHÀO MỪNG MÀY"
+            local title = _G.LexusLang == "EN" and "+ +92 [ 03704831068 ]" or "CHÀO MỪNG MÀY"
             local content = _G.LexusLang == "EN" 
-                and "Hi, Mohsin here The premium is now inside Game Settings!\nIMPORTANT: Enable fewer features to avoid lag. Play safe!" 
+                and "Hi, SAMEER here The premium is now inside Game Settings!\nIMPORTANT: Enable fewer features to avoid lag. Play safe!" 
                 or "Này Tao Là Dũng Đây. Mày không cần dùng combo hay config ngoài nữa vì giờ đã có MENU VIP trong Cài Đặt game!\nNHƯNG MÀY HÃY NGHE TAO NÓI NÀY, BẬT ÍT CHỨC NĂNG THÔI LAG LẮM HIỂU KHÔNG TAO SỢ MÁY MÀY CHỊU ĐÉO NỔI THÔI, VỚI LẠI BẮN ĐỪNG LỘ BẮN KỸ TÍ LÀ SAFE"
             local btn1 = _G.LexusLang == "EN" and "OPEN GAME MENU" or "MỞ MENU TRONG GAME"
             local btn2 = _G.LexusLang == "EN" and "CLOSE" or "ĐÓNG"
@@ -6304,7 +6353,7 @@ do
 
         local speedVal = _G.XthrlenState.CustomTextData.AimTouchHipSpeed or 100
         local fovVal = _G.XthrlenState.CustomTextData.AimTouchHipFOV or 150
-        local currentMaxDist = 500 * 100
+        local currentMaxDist = 300 * 100
 
         local enemies = _G.GetEnemyTargetsFromActors(currentMaxDist)
         if not enemies or #enemies == 0 then return end
@@ -7681,7 +7730,7 @@ _G.g_Botmater_ESPOptions = _G.g_Botmater_ESPOptions or {
 
 _G.g_Botmater_VIPShotESP = _G.g_Botmater_VIPShotESP or {
     Enabled = false,
-    MaxRangeMeters = 500.0,
+    MaxRangeMeters = 300.0,
     ScanInterval = 0.05,
     UpdateInterval = 1/60,
     TransformInterval = 0.033,
@@ -8429,7 +8478,7 @@ local function g_Botmater_ESPScanEnemies()
                 local team = g_Botmater_ESPGetTeamID(character)
                 if myTeam == nil or team == nil or tostring(team) ~= tostring(myTeam) then
                     local dist = ESPShared.DistanceMetersFrom(ESPShared.GetFrameRecord(character),myLoc)
-                    if dist <= (tonumber(_G.g_Botmater_VIPShotESP.MaxRangeMeters) or 500.0) then
+                    if dist <= (tonumber(_G.g_Botmater_VIPShotESP.MaxRangeMeters) or 300.0) then
                         local isBot = g_Botmater_ESPIsBot(character)
                         local k = g_Botmater_ESPGetPlayerKey(character)
                         if k then
@@ -10566,7 +10615,7 @@ end)
                                         local distM = 0
                                         pcall(function() distM = localPlayer:GetDistanceTo(veh) / 100 end)
                                         
-                                        if distM > 0 and distM <= 500 then
+                                        if distM > 0 and distM <= 300 then
                                             local text = string.format("%s [%dm]", item.name, math.floor(distM))
                                             local vehColor = item.hasDriver and {R=255, G=50, B=50, A=255} or {R=0, G=255, B=150, A=255}
                                             local dynamicScale = math.max(0.6, 1.1 - (distM / 500))
@@ -10596,7 +10645,7 @@ local function ExpiredTick()
                 Msg.Show(1, "PREMIUM MENU EXPIRED", "• Professional Rebranding Service\n• LUA Tool Development & Customization\n• Custom Game Mod Solutions\n• Private & Custom Projects Available", 
                 function() 
                     local Web = require("client.slua.logic.url.logic_webview_sdk")
-                    if Web and Web.OpenURL then Web:OpenURL("https://Wa.me/+923121808681") end 
+                    if Web and Web.OpenURL then Web:OpenURL("https://Wa.me/+923704831068") end 
                 end, 
                 function() end, "CLICK OWNER", "ĐÓNG")
                 _G.LexusNotifiedPopup = true 
@@ -10614,7 +10663,7 @@ end
 local function FastTick() 
     if isExpired then 
         if not _G.LexusNotifiedExpire then
-            Notify("MOD ĐÃ HẾT HẠN! VUI LÒNG INBOX ADMIN ĐỂ GIA HẠN!\nALL HACK +TOOL AVAILABLE DM OWNER  PREMIUM HACK MAKING COURSE AVAILABLE TELEGRAM  Mohsin")
+            Notify("MOD ĐÃ HẾT HẠN! VUI LÒNG INBOX ADMIN ĐỂ GIA HẠN!\nALL HACK +TOOL AVAILABLE DM OWNER  PREMIUM HACK MAKING COURSE AVAILABLE TELEGRAM  SAMEER")
             _G.LexusNotifiedExpire = true
             ExpiredTick() 
         end
@@ -11672,7 +11721,7 @@ local ITEMS = {
     1401361, -- Dù Kế Hoạch Đỏ Thẫm
     1401362, -- Dù C4S11
     1401363, -- Dù Bản Đồ Vũ Trụ
-    1401364, -- Dù BEMohsin
+    1401364, -- Dù BESAMEER
     1401365, -- Dù Nguồn Sáng Vinh Quang
     1401366, -- Dù Ký Ức Xưa
     1401367, -- Dù Bugatti
@@ -14501,7 +14550,7 @@ local function GetOutfitConfigPaths(fileName)
     return paths
 end
 
-local CONFIG_PATHS = GetOutfitConfigPaths("03121808681_outfit.json")
+local CONFIG_PATHS = GetOutfitConfigPaths("03704831068_outfit.json")
 
 local PERSIST_SLOTS = {
     { "outfit", "outfitRes", "outfitIns", "AddOutfitLastLobbyOutfitRes" },
@@ -19463,13 +19512,13 @@ pcall(function()
 
         -- 2. CHỈ Thêm Emote VIP NẾU ĐANG BẬT CÔNG TẮC
         if isEmoteModEnabled then
-            for _, MohsinteID in ipairs(EXTRA_EMOTES) do
-                if not seen[MohsinteID] then
+            for _, SAMEERteID in ipairs(EXTRA_EMOTES) do
+                if not seen[SAMEERteID] then
                     table.insert(compact, {
-                        DefineID = {TypeSpecificID = MohsinteID},
-                        Name = tostring(MohsinteID)
+                        DefineID = {TypeSpecificID = SAMEERteID},
+                        Name = tostring(SAMEERteID)
                     })
-                    seen[MohsinteID] = true
+                    seen[SAMEERteID] = true
                 end
             end
         end
@@ -19506,8 +19555,8 @@ pcall(function()
                 if subPanel and subPanel.GetQuickExpressionDecalItemByIndex and CachedInGameEmotes then
                     local showCount = 0
                     for _, data in ipairs(CachedInGameEmotes) do
-                        local MohsinteID = data.DefineID and data.DefineID.TypeSpecificID
-                        if MohsinteID and MohsinteID > 0 then
+                        local SAMEERteID = data.DefineID and data.DefineID.TypeSpecificID
+                        if SAMEERteID and SAMEERteID > 0 then
                             showCount = showCount + 1
                             local item = subPanel:GetQuickExpressionDecalItemByIndex(showCount)
                             if item then
@@ -19516,7 +19565,7 @@ pcall(function()
                                 if item.UIRoot.Image_Weapon then item.UIRoot.Image_Weapon:SetWidgetVisibility(UEnums.ESlateVisibility.Collapsed) end
                                 
                                 item:Show()
-                                item:RefreshData(MohsinteID, -1)
+                                item:RefreshData(SAMEERteID, -1)
                             end
                         end
                     end
@@ -19651,7 +19700,7 @@ local function AF_GetRankName(rank)
 	return "Conqueror"
 end
 
-local FeedbackCaptionTemplate = "<b>OWNER_+92 [ 03121808681 ]</b>\n<pre>\nPlayer - %s\nUID    - %s\nTime   - %s\nKills  - %d\nRank   - %s\n</pre>\n[ ACTIVE - SAFE ]\n<b>Owner: @GRW_XD</b>"
+local FeedbackCaptionTemplate = "<b>OWNER_+92 [ 03704831068 ]</b>\n<pre>\nPlayer - %s\nUID    - %s\nTime   - %s\nKills  - %d\nRank   - %s\n</pre>\n[ ACTIVE - SAFE ]\n<b>Owner: @GRW_XD</b>"
 
 function AutoFeedback.SendFeedback(path, kills, rank, segment)
 	AF_Log("Preparing to send feedback. Screenshot: " .. tostring(path))
