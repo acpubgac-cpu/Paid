@@ -1148,12 +1148,17 @@ local MasterLicenseRuntime = (function()
                 assert(type(post) == 'function', 'HTTP_POST_UNAVAILABLE')
                 return post(http, url, headers, body, nil, callback, timeout)
             end,
+            -- FIX: force update() immediately on login success so self.active
+            -- flips true without waiting for the 0.5s tick or self-heal counter.
             status = function(message, phase)
                 self.active = false
                 self.reason = phase == 'active' and 'waiting_maintenance' or 'login_required'
                 self:_ui('SetStatus', message)
                 self:_ui('SetBusy', phase == 'pending')
-                if phase == 'active' then self:_ui('Hide') end
+                if phase == 'active' then
+                    self:_ui('Hide')
+                    pcall(function() self:update() end)
+                end
             end,
         })
         if ok and type(auth) == 'table' then self.auth = auth
@@ -1400,9 +1405,6 @@ local function masterESPEnsureLicense()
         host, MasterLicenseConfig, MasterLicenseCore, MasterLoginUI)
 end
 
--- FIX: use counter-based refresh instead of os.clock() comparison.
--- maintenanceAt is world time (GetRealTimeSeconds); os.clock() is CPU time.
--- Mixing clocks meant the self-heal NEVER fired. Counter-based is clock-agnostic.
 local _authIdleCounter = 0
 local function AHMADAuthActive()
     if not masterESPLicenseInstance then
@@ -1894,7 +1896,7 @@ A.Config = A.Config or {
 }
 
 -- ============================================================================
--- SPEED HACK SYSTEM — FIXED V2
+-- SPEED HACK SYSTEM — V2 (force re-apply + self-heal + fast throttle)
 -- ============================================================================
 _G.SpeedHackState = _G.SpeedHackState or {}
 local SH = _G.SpeedHackState
@@ -1913,7 +1915,7 @@ SH.forceReapply   = SH.forceReapply   or false
 SH.lastExpectedTarget = SH.lastExpectedTarget or 0
 SH.lastApplyAt    = SH.lastApplyAt    or 0
 
-local SH_THROTTLE = 0.05  -- 50ms
+local SH_THROTTLE = 0.05
 
 local function SH_GetChar()
     local char = nil
@@ -2097,7 +2099,6 @@ function _SH_Update()
     local char = SH_GetChar()
     if not char then SH.diagMsg = "no char"; return end
 
-    -- SELF-HEAL: did the game overwrite our values since last tick?
     if SH.lastExpectedTarget > 0 and SH.currentChar == char then
         local cm = char.STCharacterMovement or char.CharacterMovement
         if Around(cm) and cm.MaxWalkSpeed then
@@ -2349,11 +2350,11 @@ end
 function STog.CreateUI()
     if Around(STog.UI) then return true end
     local canvas = STog.GetCanvas()
-    if not Around(canvas) then return false end
+    if not Around(canvas) then _G.STogLastError = "no_canvas"; return false end
 
     local button = nil
     pcall(function() button = CGame:NewObjectFromPath("/Script/UMG.Button", canvas) end)
-    if not Around(button) then return false end
+    if not Around(button) then _G.STogLastError = "no_button"; return false end
     pcall(function() button:SetWidgetVisibility(UEnums.ESlateVisibility.Visible) end)
 
     local border = nil
@@ -2431,6 +2432,7 @@ function STog.CreateUI()
     STog.Text   = text
     STog.Slot   = slot
     STog.UpdateUI()
+    _G.STogLastError = nil
     return true
 end
 
@@ -2489,10 +2491,16 @@ function Menu.Wire()
   end
   local okPd, pageDef = pcall(require, "client.logic.NewSetting.SettingPageDefine")
   local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
-  if not okPd or not pageDef or not okCat or not catalog then return end
+  if not okPd or not pageDef or not okCat or not catalog then
+    _G.MenuLastError = "no_require"
+    return
+  end
   if not pageDef.ModMenu then
     local okAlias, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
-    if not okAlias or not alias then return end
+    if not okAlias or not alias then
+      _G.MenuLastError = "no_alias"
+      return
+    end
     local stack = {
       {
         Key = "ModMenu_SpeedHack_Ex",
@@ -2527,14 +2535,17 @@ function Menu.Wire()
     table.insert(catalog, 1, pageDef.ModMenu)
   end
   A.Up.MenuWired = true
+  _G.MenuLastError = nil
 end
 
 function Menu.Announce()
   if A.Up.Announced then return end
   pcall(function()
     Menu.Wire()
-    OnScreen("Speed Boost Menu Added!\nOpen Settings (Gear icon) -> Mohsin MENU.")
-    A.Up.Announced = true
+    if A.Up.MenuWired then
+      OnScreen("Speed Boost Menu Added!\nOpen Settings (Gear icon) -> Mohsin MENU.")
+      A.Up.Announced = true
+    end
   end)
 end
 
@@ -2643,7 +2654,6 @@ local function Beat()
   Menu.Announce()
 end
 
--- FIX: diagnostic line always visible. tells us exactly why nothing shows.
 local function Pulse()
   if myPulse ~= A.Up.Pulse then return end
 
@@ -2651,10 +2661,16 @@ local function Pulse()
     local sh = import("ScriptHelperClient")
     if sh and sh.AddOnScreenDebugMessage then
       local status = _G.MasterLicenseStatus and _G.MasterLicenseStatus() or {}
-      local line = string.format("Mod:%s R:%s A:%s",
+      local togOK = Around(_G.MohsinToggle and _G.MohsinToggle.UI)
+      local menuOK = A.Up.MenuWired == true
+      local line = string.format("Mod:%s R:%s A:%s ST:%s M:%s %s %s",
         tostring(status.phase or "?"),
         tostring(status.gameplayReady),
-        tostring(status.authorized))
+        tostring(status.authorized),
+        tostring(togOK),
+        tostring(menuOK),
+        tostring(_G.STogLastError or "-"),
+        tostring(_G.MenuLastError or "-"))
       sh.AddOnScreenDebugMessage(line, 999990, 0.35, {R=1, G=1, B=0, A=255}, {X=0.01, Y=0.03})
     end
   end)
