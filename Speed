@@ -2123,9 +2123,9 @@ _G.LexusConfig = _G.LexusConfig or {
     EspLoai5 = false, 
     EspLoai6 = false, 
     EspLoai7 = false,
-    Esp7_SoLuong = true, -- [THÊM MỚI] Bật tắt Số lượng địch
-    Esp7_VuKhi = true,   -- [THÊM MỚI] Bật tắt Vũ khí địch
-    Esp7_TuThe = true,   -- [THÊM MỚI] Bật tắt Tư thế địch
+    Esp7_SoLuong = false, -- [THÊM MỚI] Bật tắt Số lượng địch
+    Esp7_VuKhi = false,   -- [THÊM MỚI] Bật tắt Vũ khí địch
+    Esp7_TuThe = false,   -- [THÊM MỚI] Bật tắt Tư thế địch
     EspLoai8 = false,
     EspLoai9 = false, -- Công tắc TỔNG ESP Loại 9
     Esp9_Count = true,    -- Đếm người (RedBox)
@@ -2149,8 +2149,8 @@ _G.LexusConfig = _G.LexusConfig or {
     EspVeh_Mirado = true, 
     EspVeh_Motor = true,  
     EspVeh_Other = true,  
-    Esp3ShowName = true,
-    Esp3ShowHP = true,
+    Esp3ShowName = false,
+    Esp3ShowHP = false,
     EspAntenna = false, 
     EspOutline = false, 
     OutlineThickness = 10, 
@@ -4158,7 +4158,7 @@ function _G.InitModMenuTab()
     local FakeTextMap = {
         [999000] = "MOHSINXFILES MENU",
         [999001] = "VISUALS (ESP) MENU",
-  --   [999002] = "NATIVE AIMBOT & BULLET TRACK",
+       [999002] = "NATIVE AIMBOT & BULLET TRACK",
        [999003] = "CUSTOM AIMBOT (Close & Scope)",
        [999004] = "SUPPORT & GRAPHICS",
        [999005] = "MOD SKIN (MENU)",
@@ -4362,7 +4362,7 @@ function _G.InitModMenuTab()
         local StackCombat = {
           
             
-    { Key = "ModMenu_SpeedHack_Ex", UI = AliasMap.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0, GetFunc = function() return _G.MemoryConfig.SpeedHack end, SetFunc = function(c,v) SetMemorySpeedHack(v) return true end },
+    { Key = "ModMenu_SpeedHack_Ex", UI = AliasMap.TitleSwitcher, Text = " Speed Boost", ExpandIndex = 0, GetFunc = function() return _G.MemoryConfig.SpeedHack end, SetFunc = function(c,v) SetMemorySpeedHack(v) return true end },
             { Key = "ModMenu_SpeedPercent", UI = AliasMap.Slider, Text = "   Speed % (100-500)", ExpandHandle = "ModMenu_SpeedHack_Ex", MinValue = 0, MaxValue = 100, GetFunc = function() return ((_G.MemoryConfig.SpeedPercent or 150) - 100) / 4 end, SetFunc = function(c,v) SetMemorySpeedPercent(100 + (v * 4)) return true end },
             { Key = "ModMenu_Crosshair", UI = AliasMap.Switcher, Text = "Small Crosshair", GetFunc = function() return _G.LexusConfig.Crosshair end, SetFunc = function(c,v) _G.LexusConfig.Crosshair = v return true end },
             { Key = "ModMenu_Ipad_Ex", UI = AliasMap.TitleSwitcher, Text = "▶ Ipad View", ExpandIndex = 0, GetFunc = function() return _G.LexusConfig.IpadView end, SetFunc = function(c,v) _G.LexusConfig.IpadView = v return true end },
@@ -4454,9 +4454,9 @@ function _G.InitModMenuTab()
             Text = 999000, 
             UIKey = "Setting_Page_Privacy", 
             Category = {
-                -- Legacy VISUALS (ESP) section hidden; ESP V2 remains available.
+                 Legacy VISUALS (ESP) section hidden; ESP V2 remains available.
                 { Key = "Cat_ESPV2", Text = 999006, Stack = StackESPV2 },
-         --    { Key = "Cat_Aimbot", Text = 999002, Stack = StackAimbot },
+             { Key = "Cat_Aimbot", Text = 999002, Stack = StackAimbot },
                { Key = "Cat_AimbotV2", Text = 999003, Stack = StackAimbotV2 },
                { Key = "Cat_Combat", Text = 999004, Stack = StackCombat },
               { Key = "Cat_Skin", Text = 999005, Stack = StackSkin }
@@ -4513,6 +4513,36 @@ local function InstallLexusLiquidGlassMenu()
     }
 
     local function valid(o) return g_vipserver_ESPValid(o) end
+    -- Resolve the active match HUD directly instead of trusting the ESP helper's
+    -- cached canvas; that cache can remain valid after the game swaps HUD widgets.
+    local function getCurrentMenuCanvas()
+        local root, canvas
+        pcall(function()
+            local tools = require("GameLua.Mod.BaseMod.Common.UI.InGameUITools")
+            if tools and tools.GetMainControlBaseUI then root = tools.GetMainControlBaseUI() end
+        end)
+        if valid(root) then
+            pcall(function()
+                if valid(root.CanvasPanel_0) then canvas = root.CanvasPanel_0
+                elseif valid(root.CanvasPanel_42) then canvas = root.CanvasPanel_42 end
+            end)
+        end
+        if valid(canvas) then return canvas end
+        local ok, fallback = pcall(g_vipserver_ESPGetCanvas)
+        if ok and valid(fallback) then return fallback end
+        return nil
+    end
+    local function isOnCanvas(widget, canvas)
+        if not valid(widget) then return false end
+        local ok, parent = pcall(function()
+            if widget.GetParent then return widget:GetParent() end
+            return nil
+        end)
+        -- Some SLua bindings do not expose GetParent; in that case retain the
+        -- validity check and let canvas identity handle the transition.
+        if ok and parent ~= nil then return parent == canvas end
+        return true
+    end
     local function vec(x, y) return V2(x, y) end
     local function color(c) return LinearColor(c[1], c[2], c[3], c[4] or 1) end
     local function slate(c)
@@ -4821,7 +4851,7 @@ local function InstallLexusLiquidGlassMenu()
     end
     function Menu:Create()
         if valid(self.Root) then return true end
-        local canvas = g_vipserver_ESPGetCanvas()
+        local canvas = self.Canvas or getCurrentMenuCanvas()
         if not valid(canvas) then return false end
         self.Canvas = canvas
         local sw, sh = g_vipserver_ESPGetCanvasLocalSize()
@@ -4862,7 +4892,7 @@ local function InstallLexusLiquidGlassMenu()
             slot:SetAutoSize(false)
             local pos = self.LauncherPosition or {X = 24, Y = 220}
             slot:SetPosition(vec(pos.X or 24, pos.Y or 220))
-            slot:SetSize(vec(150, 52))
+            slot:SetSize(vec(220, 72))
             slot:SetZOrder(1199)
         end)
         self.Launcher, self.LauncherSlot = root, slot
@@ -4871,8 +4901,8 @@ local function InstallLexusLiquidGlassMenu()
         function self:SetLauncherPosition(x, y)
             local sw, sh = g_vipserver_ESPGetCanvasLocalSize()
             sw, sh = tonumber(sw) or 1920, tonumber(sh) or 1080
-            x = math.max(0, math.min(math.max(0, sw - 150), tonumber(x) or 24))
-            y = math.max(0, math.min(math.max(0, sh - 52), tonumber(y) or 220))
+            x = math.max(0, math.min(math.max(0, sw - 220), tonumber(x) or 24))
+            y = math.max(0, math.min(math.max(0, sh - 72), tonumber(y) or 220))
             self.LauncherPosition = {X = x, Y = y}
             if valid(self.LauncherSlot) then
                 pcall(function() self.LauncherSlot:SetPosition(vec(x, y)) end)
@@ -4924,12 +4954,12 @@ local function InstallLexusLiquidGlassMenu()
             pcall(function()
                 txt:SetText("Mohsin MENU")
                 txt:SetColorAndOpacity(slate({0.35, 0.92, 1.00, 1.00}))
-                local f = txt.Font; f.Size = 5
+                local f = txt.Font; f.Size = 14
                 if f.OutlineSettings then f.OutlineSettings.OutlineSize = 1 end
-                txt.Font = f
+                if txt.SetFont then txt:SetFont(f) else txt.Font = f end
                 pcall(function() txt:SetRenderOpacity(0.96) end)
                 local ts = root:AddChildToCanvas(txt)
-                ts:SetAutoSize(false); ts:SetPosition(vec(12, 12)); ts:SetSize(vec(126, 28)); ts:SetZOrder(2)
+                ts:SetAutoSize(false); ts:SetPosition(vec(14, 10)); ts:SetSize(vec(192, 52)); ts:SetZOrder(2)
             end)
         end
         local btn
@@ -4950,7 +4980,7 @@ local function InstallLexusLiquidGlassMenu()
                     if not self.LauncherDragMoved then self:SetOpen(true) end
                 end)
                 local bs = root:AddChildToCanvas(btn)
-                bs:SetAutoSize(false); bs:SetPosition(vec(0, 0)); bs:SetSize(vec(150, 52)); bs:SetZOrder(3)
+                bs:SetAutoSize(false); bs:SetPosition(vec(0, 0)); bs:SetSize(vec(220, 72)); bs:SetZOrder(3)
             end)
         end
         -- One lightweight polling timer tracks finger movement while the launcher
@@ -4987,12 +5017,30 @@ local function InstallLexusLiquidGlassMenu()
     end
 
     function Menu:Ensure()
+        -- A match transition can replace the game's HUD canvas while old UMG
+        -- objects still report as valid. Compare the current canvas every time;
+        -- if it changed, discard only this menu's old widgets and rebuild here.
+        local currentCanvas = getCurrentMenuCanvas()
+        if not valid(currentCanvas) then return false end
+
+        local canvasChanged = self.Canvas ~= nil and self.Canvas ~= currentCanvas
+        local rootDetached = valid(self.Root) and not isOnCanvas(self.Root, currentCanvas)
+        local launcherDetached = valid(self.Launcher) and not isOnCanvas(self.Launcher, currentCanvas)
+        if canvasChanged or rootDetached or launcherDetached then
+            if valid(self.Root) then pcall(function() self.Root:RemoveFromParent() end) end
+            if valid(self.Launcher) then pcall(function() self.Launcher:RemoveFromParent() end) end
+            self.Root, self.RootSlot = nil, nil
+            self.Launcher, self.LauncherSlot = nil, nil
+        end
+        self.Canvas = currentCanvas
+
         if valid(self.Root) then
             if not valid(self.Launcher) then
                 self.Launcher, self.LauncherSlot = nil, nil
                 pcall(function() self:CreateLauncher() end)
             end
-            return true
+            if valid(self.Launcher) then return true end
+            return false
         end
         self.Root, self.RootSlot = nil, nil
         self.Launcher, self.LauncherSlot = nil, nil
