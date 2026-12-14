@@ -2123,9 +2123,9 @@ _G.LexusConfig = _G.LexusConfig or {
     EspLoai5 = false, 
     EspLoai6 = false, 
     EspLoai7 = false,
-    Esp7_SoLuong = false, -- [THÊM MỚI] Bật tắt Số lượng địch
-    Esp7_VuKhi = false,   -- [THÊM MỚI] Bật tắt Vũ khí địch
-    Esp7_TuThe = false,   -- [THÊM MỚI] Bật tắt Tư thế địch
+    Esp7_SoLuong = true, -- [THÊM MỚI] Bật tắt Số lượng địch
+    Esp7_VuKhi = true,   -- [THÊM MỚI] Bật tắt Vũ khí địch
+    Esp7_TuThe = true,   -- [THÊM MỚI] Bật tắt Tư thế địch
     EspLoai8 = false,
     EspLoai9 = false, -- Công tắc TỔNG ESP Loại 9
     Esp9_Count = true,    -- Đếm người (RedBox)
@@ -4362,7 +4362,7 @@ function _G.InitModMenuTab()
         local StackCombat = {
           
             
-    { Key = "ModMenu_SpeedHack_Ex", UI = AliasMap.TitleSwitcher, Text = " Speed Boost", ExpandIndex = 0, GetFunc = function() return _G.MemoryConfig.SpeedHack end, SetFunc = function(c,v) SetMemorySpeedHack(v) return true end },
+    { Key = "ModMenu_SpeedHack_Ex", UI = AliasMap.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0, GetFunc = function() return _G.MemoryConfig.SpeedHack end, SetFunc = function(c,v) SetMemorySpeedHack(v) return true end },
             { Key = "ModMenu_SpeedPercent", UI = AliasMap.Slider, Text = "   Speed % (100-500)", ExpandHandle = "ModMenu_SpeedHack_Ex", MinValue = 0, MaxValue = 100, GetFunc = function() return ((_G.MemoryConfig.SpeedPercent or 150) - 100) / 4 end, SetFunc = function(c,v) SetMemorySpeedPercent(100 + (v * 4)) return true end },
             { Key = "ModMenu_Crosshair", UI = AliasMap.Switcher, Text = "Small Crosshair", GetFunc = function() return _G.LexusConfig.Crosshair end, SetFunc = function(c,v) _G.LexusConfig.Crosshair = v return true end },
             { Key = "ModMenu_Ipad_Ex", UI = AliasMap.TitleSwitcher, Text = "▶ Ipad View", ExpandIndex = 0, GetFunc = function() return _G.LexusConfig.IpadView end, SetFunc = function(c,v) _G.LexusConfig.IpadView = v return true end },
