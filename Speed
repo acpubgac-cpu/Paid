@@ -3806,6 +3806,7 @@ local function GetConfigPaths(fileName)
 end
 
 local ConfigFileName = "MOHSINXFILES_settings.txt"
+local KillCountFileName = "lexus_kill_count.txt"
 _G.LastConfigSaveStr = ""
 
 -- HÀM LƯU CONFIG
@@ -3819,6 +3820,14 @@ _G.SaveModSettings = function()
         if _G.LexusState and _G.LexusState.CustomTextData then
             for k, v in pairs(_G.LexusState.CustomTextData) do
                 data = data .. "  [\"" .. tostring(k) .. "\"] = " .. tostring(v) .. ",\n"
+            end
+        end
+        data = data .. "},\nKillCountInfo = {\n"
+        if _G.killCountInfo then
+            for weaponID, count in pairs(_G.killCountInfo) do
+                if tonumber(weaponID) and tonumber(count) then
+                    data = data .. "  [" .. tostring(weaponID) .. "] = " .. tostring(count) .. ",\n"
+                end
             end
         end
         data = data .. "}\n}"
@@ -3869,6 +3878,15 @@ _G.LoadModSettings = function()
                             _G.LexusState.CustomTextData[k] = v
                         end
                     end
+                    if savedData.KillCountInfo and type(savedData.KillCountInfo) == "table" then
+                        if _G.killCountInfo then
+                            for weaponID, count in pairs(savedData.KillCountInfo) do
+                                _G.killCountInfo[weaponID] = tonumber(count) or _G.killCountInfo[weaponID]
+                            end
+                        else
+                            _G.LoadedKillCountInfo = savedData.KillCountInfo
+                        end
+                    end
                 end
             end
         end
@@ -3891,9 +3909,6 @@ end
 -- KHỞI CHẠY LẦN ĐẦU TIÊN
 if not _G.ModConfigLoaded then
     _G.LoadModSettings()
-    -- Keep the saved feature switches.  They are restored by LoadModSettings()
-    -- and will remain available after a game restart. License validation still
-    -- controls whether protected systems are allowed to run.
     AutoSaveLoop()
     _G.ModConfigLoaded = true
 end
@@ -11145,7 +11160,7 @@ local MATCH_CONFIG = {
 
 -- Bảng ID các siêu xe (Thêm tự do nếu có ID mới)
 local ITEMS = {
-    -- ==============================================================================
+     -- ==============================================================================
     -- HỆ THỐNG GỐC CỦA V7.5 (KHÔNG ĐƯỢC XÓA DÒNG NÀY)
     -- ==============================================================================
     703029, 703044, 703046, 703048, 1400010, 1400062, 1400070, 1400083, 1400100, 1400106, 1400112, 1400117, 1400134, 1407917, 1400170, 
@@ -11161,1514 +11176,1551 @@ local ITEMS = {
     202408067, 202408068, 202408069, 202408070, 202408071, 202408072, 202408073, 202408074, 202408075, 202408076,
     202408077, 202408078, 202408079, 202408080, 202408081, 202408082, 202408083, 202408084, 202408085, 202408086,
     202408087, 202408088, 202408089, 202408090, 202408091, 202408092, 202408093, 202408094, 202408095, 202408096,
-    202408097, 202408098, 202408099, 202408100, 202408101, 202408102, 202501001, 202501002, 202501003, 202501004,
+    202408097, 202408098, 202408099, 202408100, 202408101, 202408102, 202408132, 202501001, 202501002, 202501003, 202501004,
     202501005, 202501006, 202501007, 202501008, 202501009, 202501010, 202501011,
     -- ==============================================================================
     -- 1. SÚNG NÂNG CẤP (CHỈ LẤY CẤP ĐỘ CAO NHẤT CỦA TỪNG KHẨU SÚNG)
     -- ==============================================================================
     -- [ M416 ]
-    1101004163, -- Hoàng Gia Lộng Lẫy - M416 (Cấp 8)
-    1101004201, -- Bạch Lân Nhả Ngọc - M416 (Cấp 8)
-    1101004209, -- Thủy Triều Dậy Sóng - M416 (Cấp 8)
-    1101004218, -- Ma Ảnh - M416 (Cấp 8)
-    1101004226, -- Phong Ấn U Minh - M416 (Cấp 8)
-    1101004236, -- Lam Sư Đoạt Mệnh - M416 (Cấp 8)
-    1101004246, -- Hỏa Liên - M416 (Cấp 8)
-    1101004046, -- Băng giá - M416 (Cấp 7)
-    1101004062, -- Chú hề - M416 (Cấp 7)
-    1101004078, -- Kẻ lang thang - M416 (Cấp 7)
-    1101004086, -- Bò Sát Gầm Gừ - M416 (Cấp 7)
-    1101004098, -- Tiếng Gọi Hoang Dã - M416 (Cấp 7)
-    1101004138, -- Lõi Công Nghệ - M416 (Cấp 7)
+703029,
+                    703044,
+                    703046,
+                    703048,
+                    1400010,
+                    1400062,
+                    1400070,
+                    1400083,
+                    1400100,
+                    1400106,
+                    1400112,
+                    1400117,
+                    1400134,
+                    1407917,
+                    1400170,
+                    1400172,
+                    1400173,
+                    1400174,
+                    1400175,
+                    1400177,
+                    1400179,
+                    1400180,
+                    1400228,
+                    1400231,
+                    1400233,
+                    1400236,
+                    1400237,
+                    1400238,
+                    1400242,
+                    1400244,
+                    202408070,
+                    202408071,
+                    202408072,
+                    202408073,
+                    202408074,
+                    202408075,
+                    1407905,
+                    1407906,
+                    1407907,
+                    1407908,
+                    1407909,
+                    1407910,
+                    1407911,
+                    1407912,
+                    1407913,
+                    1407914,
+                    1407915,
+                    1407916,
+                    1410585,
 
-    -- [ AKM ]
-    1101001174, -- Bạo Chúa Bộ Lạc - AKM (Cấp 8)
-    1101001213, -- Đô Đốc Hải Long Tinh - AKM (Cấp 8)
-    1101001242, -- Ngày Phán Quyết - AKM (Cấp 8)
-    1101001265, -- Thời Quang Khả Biến - AKM (Cấp 8)
-    1101001276, -- Huyễn Thần - AKM (Cấp 8)
-    1101001063, -- Huyền thoại Seven Seas - AKM (Cấp 7)
-    1101001089, -- Băng giá - AKM (Cấp 7)
-    1101001103, -- Hóa Thạch - AKM (Cấp 7)
-    1101001116, -- Bí Ngô Kinh Dị - AKM (Cấp 7)
-    1101001128, -- Long Vương - AKM (Cấp 7)
-    1101001143, -- Hải Tặc Vàng - AKM (Cấp 7)
-    1101001154, -- Người Giải Mã - AKM (Cấp 7)
-    1101001231, -- Thỏ Tinh Nghịch - AKM (Cấp 7)
-    1101001249, -- Thánh Quang (Trăng Thần) - AKM (Cấp 7)
-    1101001256, -- Thánh Quang (Lông Vũ Hoàng Kim) - AKM (Cấp 7)
-    1101001042, -- Ánh kim - AKM (Cấp 6)
-    1101001068, -- Hổ gầm gừ - AKM (Cấp 5)
+                    1101004163,
+                    1101004201,
+                    1101004209,
+                    1101004218,
+                    1101004226,
+                    1101004236,
+                    1101004246,
+                    1101004046,
+                    1101004062,
+                    1101004078,
+                    1101004086,
+                    1101004098,
+                    1101004138,
 
-    -- [ SCAR-L ]
-    1101003146, -- Gai Tà Ác - SCAR-L (Cấp 8)
-    1101003167, -- Ma Vương Huyết Hồn - SCAR-L (Cấp 8)
-    1101003227, -- Thiên Điểu - SCAR-L (Cấp 8)
-    1101003057, -- Súng nước - SCAR-L (Cấp 7)
-    1101003070, -- Bí Ngô Ma Quái - SCAR-L (Cấp 7)
-    1101003080, -- Chiến Dịch Vì Ngày Mai - SCAR-L (Cấp 7)
-    1101003099, -- Drop Da Bass - SCAR-L (Cấp 7)
-    1101003119, -- Tinh thể Hextech SCAR-L (Cấp 7)
-    1101003188, -- Cái Ôm Của Chú Hề - SCAR-L (Cấp 7)
-    1101003195, -- Thánh Nữ Huyền Ảo - SCAR-L (Cấp 7)
-    1101003208, -- Vương Quốc Huyền Ảo - SCAR-L (Cấp 7)
-    1101003219, -- Kính Pha Lê - SCAR-L (Cấp 7)
-    1101003173, -- Ánh Sáng Hoàng Tộc - SCAR-L (Cấp 5)
-    1101003212, -- Mèo Ăn Vặt - SCAR-L (Cấp 3)
+                    1101001174,
+                    1101001213,
+                    1101001242,
+                    1101001265,
+                    1101001276,
+                    1101001063,
+                    1101001089,
+                    1101001103,
+                    1101001116,
+                    1101001128,
+                    1101001143,
+                    1101001154,
+                    1101001231,
+                    1101001249,
+                    1101001256,
+                    1101001042,
+                    1101001068,
 
-    -- [ M762 ]
-    1101008081, -- Vị Khách Nổi Loạn - M762 (Cấp 8)
-    1101008104, -- Lõi Sao Huyền Ảo - M762 (Cấp 8)
-    1101008146, -- Bạch Cốt U Minh - M762 (Cấp 8)
-    1101008154, -- Khung Xương - M762 (Cấp 8)
-    1101008051, -- Bản Nhạc Tình Yêu - M762 (Cấp 7)
-    1101008061, -- Phát Bắn Chí Mạng - M762 (Cấp 7)
-    1101008070, -- GACKT MOONSAGA - M762 (Cấp 7)
-    1101008116, -- Biểu Tượng Bóng Đá Messi - M762 (Cấp 7)
-    1101008126, -- Huyết Rồng - M762 (Cấp 7)
-    1101008136, -- Tiên Linh Lưu Ly - M762 (Cấp 7)
-    1101008163, -- Cổ Vật Hắc Ám - M762 (Cấp 7)
-    1101008026, -- Pony Bé Nhỏ - M762 (Cấp 5)
-    1101008036, -- Đóa Sen Phẫn Nộ - M762 (Cấp 5)
+                    1101003146,
+                    1101003167,
+                    1101003227,
+                    1101003057,
+                    1101003070,
+                    1101003080,
+                    1101003099,
+                    1101003119,
+                    1101003188,
+                    1101003195,
+                    1101003208,
+                    1101003219,
+                    1101003173,
+                    1101003212,
 
-    -- [ AUG ]
-    1101006062, -- Tinh Linh Băng Giá - AUG (Cấp 8)
-    1101006085, -- Hoa Hồng Ma Mị - AUG (Cấp 8)
-    1101006075, -- Hỏa Ca - AUG (Cấp 7)
-    1101006033, -- Gánh Xiếc Rong - AUG (Cấp 5)
-    1101006044, -- Evangelion Angel Thứ 4 - AUG (Cấp 5)
-    1101006067, -- Ác Mộng Biển Sâu - AUG (Cấp 5)
+                    1101008081,
+                    1101008104,
+                    1101008146,
+                    1101008154,
+                    1101008051,
+                    1101008061,
+                    1101008070,
+                    1101008116,
+                    1101008126,
+                    1101008136,
+                    1101008163,
+                    1101008026,
+                    1101008036,
 
-    -- [ GROZA ]
-    1101005038, -- Ryomen Sukuna - Groza (Cấp 7)
-    1101005052, -- Lửa U Minh - Groza (Cấp 7)
-    1101005098, -- Godzilla Bốc Lửa - Groza (Cấp 7)
-    1101005019, -- Kỵ Binh Rừng Sâu - GROZA (Cấp 5)
-    1101005025, -- Đêm Huyền Ảo - GROZA (Cấp 5)
-    1101005043, -- Trận Chiến Sắc Màu - Groza (Cấp 5)
-    1101005082, -- Lồng Đèn Bí Ngô - Groza (Cấp 5)
-    1101005090, -- Di Tích Thượng Cổ - Groza (Cấp 5)
-    1101005105, -- Singam Roar - Groza (Cấp 5)
+                    1101006062,
+                    1101006085,
+                    1101006075,
+                    1101006033,
+                    1101006044,
+                    1101006067,
 
-    -- [ QBZ & Mk47 & G36C & Honey Badger & FAMAS & ASM Abakan & ACE32 ]
-    1101007046, -- Công Chúa Hắc Ám - QBZ (Cấp 7)
-    1101007062, -- Hoa Kiếm Chí Mạng - QBZ (Cấp 7)
-    1101007071, -- Thiên Mệnh - QBZ (Cấp 7)
-    1101007025, -- Ánh Dương - QBZ (Cấp 5)
-    1101007036, -- Càn Quét - QBZ (Cấp 5)
-    1101007079, -- Băng Quyền - QBZ (Cấp 5)
-    1101009019, -- Thỏ Tinh Quái - Mk47 (Cấp 3)
-    1101010029, -- Xung Nhịp Sân Cỏ - G36C (Cấp 5)
-    1101012033, -- Cổ Mộc Chiến Khí - Honey Badger (Cấp 7)
-    1101012009, -- Sắc Màu Huyền Ảo - Honey Badger (Cấp 5)
-    1101012018, -- Thanh Âm Du Dương - Honey Badger (Cấp 5)
-    1101012024, -- Honey Badger Mikey (Cấp 5)
-    1101100012, -- Đế Vương Thần Vực - FAMAS (Cấp 8)
-    1101100018, -- Ảo Ảnh Điện Tử - FAMAS (Cấp 5)
-    1101101007, -- Uy Vũ Hắc Điểu - ASM Abakan (Cấp 7)
-    1101102025, -- Thủy Quái - ACE32 (Cấp 8)
-    1101102041, -- Tiên Tri Điềm Lành - ACE32 (Cấp 8)
-    1101102049, -- Thì Thầm Cánh Bướm - ACE32 (Cấp 8)
-    501017,
-    1101102007, -- Kamehameha - ACE32 (Cấp 7)
-    1101102017, -- Ngọc Bích - ACE32 (Cấp 7)
-    1101102032, -- Cáo Tinh Nghịch - ACE32 (Cấp 5)
+                    1101005038,
+                    1101005052,
+                    1101005098,
+                    1101005019,
+                    1101005025,
+                    1101005043,
+                    1101005082,
+                    1101005090,
+                    1101005105,
 
-    -- [ SMG (UZI, UMP45, Vector, Thompson, Bizon, MP5K, P90) ]
-    1102001120, -- Băng Giá - UZI (Cấp 8)
-    1102001130, -- Xiềng Xích Hỏa Ngục - UZI (Cấp 7)
-    1102001024, -- Savagery - UZI (Cấp 6)
-    1102001036, -- Vật Tổ Thần Bí - UZI (Cấp 5)
-    1102001058, -- Khoảnh Khắc Bất Ngờ - UZI (Cấp 5)
-    1102001069, -- UZI Quang Hóa (Cấp 5)
-    1102001089, -- Ma Pháp - UZI (Cấp 5)
-    1102001103, -- Cam Tươi Mát - UZI (Cấp 5)
-    1102001102, -- Máy Ép Trái Cây - UZI (Cấp 5)
-    1102002438, -- Song Tử Chiến - UMP45 (Cấp 8)
-    1102002446, -- Song Tử Đỏ Thẫm - UMP45 (Cấp 8)
-    1102002043, -- Hỏa long - UMP45 (Cấp 7)
-    1102002061, -- Ảo Mộng Chết Chóc - UMP45 (Cấp 7)
-    1102002136, -- Băng Giá - UMP45 (Cấp 7)
-    1102002424, -- Thần Khí Anukhra - UMP45 (Cấp 7)
-    1102002053, -- EMP - UMP45 (Cấp 5)
-    1102002070, -- Đồ Tể Bạch Kim - UMP45 (Cấp 5)
-    1102002090, -- Cuộc Chiến 8-Bit - UMP45 (Cấp 5)
-    1102002112, -- Ngày Giáng Sinh - UMP45 (Cấp 5)
-    1102002117, -- Ong Bắp Cày - UMP45 (Cấp 5)
-    1102002129, -- Con Sóng Lễ Hội - UMP45 (Cấp 5)
-    1102002143, -- PUBGM X NewJeans - UMP45 (Cấp 5)
-    1102003080, -- Cánh Rồng - Vector (Cấp 7)
-    1102003100, -- Tuyết Diệt Ảnh - Vector (Cấp 7)
-    1102003020, -- Nanh Dơi Huyết Tộc - Vector (Cấp 5)
-    1102003031, -- Hoa Hồng Đêm - Vector (Cấp 5)
-    1102003039, -- Gấu Tinh Nghịch - Vector (Cấp 5)
-    1102003052, -- Bá Tước Vàng - Vector (Cấp 5)
-    1102003065, -- Lưỡi Liềm Vàng - Vector (Cấp 5)
-    1102003072, -- Sát Thủ Tối Thượng - Vector (Cấp 5)
-    1102003090, -- KMF Lancelot - Vector (Cấp 5)
-    1102004018, -- Kẹo ngọt - Thompson (Cấp 5)
-    1102004034, -- Máy Chạy Hơi Nước - Thompson (Cấp 5)
-    1102004048, -- Tử Đằng - Thompson SMG (Cấp 3)
-    1102005064, -- Quang Ảo Điện Tử - PP-19 Bizon (Cấp 7)
-    1102005007, -- Tắc Kè - PP-19 Bizon (Cấp 5)
-    1102005020, -- Skullcrusher - PP-19 Bizon (Cấp 5)
-    1102005041, -- Thần Binh Võ Thuật - PP-19 Bizon (Cấp 5)
-    1102005052, -- DP Quantum Quake - Bizon (Cấp 5)
-    1102005057, -- Lân Sư - PP-19 Bizon (Cấp 5)
-    1102005072, -- Huyết Tế - PP-19 Bizon (Cấp 5)
-    1102005078, -- SAKAMOTO SHOP - PP-19 (Cấp 5)
-    1102007019, -- PUBGM X QWER - MP5K (Cấp 5)
-    1102007022, -- Pixel Cổ Điển - MP5K (Cấp 3)
-    1102105012, -- Miêu Nữ Công Nghệ - P90 (Cấp 7)
-    1102105028, -- Thiên Mã - P90 (Cấp 7)
-    1102105018, -- Móng Vuốt Hoàng Kim - P90 (Cấp 5)
+                    1101007046,
+                    1101007062,
+                    1101007071,
+                    1101007025,
+                    1101007036,
+                    1101007079,
+                    1101009019,
+                    1101010029,
+                    1101012033,
+                    1101012009,
+                    1101012018,
+                    1101012024,
+                    1101100012,
+                    1101100018,
+                    1101101007,
+                    1101102025,
+                    1101102041,
+                    1101102049,
+                    1101102007,
+                    1101102017,
+                    1101102032,
+                    1101002029,
+                    1101002056,
+                    1101002081,
 
-    -- [ SNIPER & MARKSMAN RIFLE (Kar98, M24, AWM, SKS, SLR, Mk14, etc.) ]
-    1103001202, -- Băng Yêu - Kar98K (Cấp 8)
-    1103001060, -- Dấu nanh Phẫn nộ - Kar98K (Cấp 7)
-    1103001079, -- Kukulkan Cuồng Nộ - Kar98K (Cấp 7)
-    1103001101, -- Ánh Trăng - Kar98K (Cấp 7)
-    1103001129, -- Gackt Moon - Kar98K (Cấp 7)
-    1103001146, -- Cá Mập Titan - Kar98K (Cấp 7)
-    1103001154, -- Mật Mã Chết Chóc - Kar98K (Cấp 7)
-    1103001179, -- Điện Cực Tím - Kar98K (Cấp 7)
-    1103001191, -- Hồng Hỏa Diệm - Kar98K (Cấp 7)
-    1103001085, -- Đêm Nhạc Rock - Kar98K (Cấp 5)
-    1103001160, -- Thợ Săn Tinh Vân - Kar98K (Cấp 5)
-    1103001183, -- Nhịp Điệu Mèo Con - Kar98K (Cấp 3)
-    1103002030, -- Quyền Trượng Pharaoh - M24 (Cấp 7)
-    1103002059, -- Tuần Hoàn Sự Sống - M24 (Cấp 7)
-    1103002087, -- Nhịp Điệu Hoàn Mỹ - M24 (Cấp 7)
-    1103002106, -- Minh Nguyệt Cấm Vực - M24 (Cấp 7)
-    1103002156, -- Bình Minh Bóng Tối - M24 (Cấp 7)
-    1103002049, -- Hồ Điệp Phu Nhân - M24 (Cấp 5)
-    1103002047, -- Giai Điệu Chí Mạng - M24 (Cấp 5)
-    1103002094, -- Công Nghệ Cao - M24 (Cấp 5)
-    1103003022, -- Neon - AWM (Cấp 7)
-    1103003030, -- Chỉ Huy Chiến Trường - AWM (Cấp 7)
-    1103003042, -- Godzilla - AWM (Cấp 7)
-    1103003051, -- Đại Long Cầu Vồng - AWM (Cấp 7)
-    1103003062, -- Hỏa Phượng Hoàng - AWM (Cấp 7)
-    1103003079, -- Huyết Hải Thiên Long - AWM (Cấp 7)
-    1103003087, -- Thanh Hoa Xà - AWM (Cấp 7)
-    1103003099, -- Hắc Khí - AWM (Cấp 7)
-    1103003092, -- Hồng Hoang - AWM (Cấp 5)
-    1103004037, -- Quý Bà Đỏ - SKS (Cấp 7)
-    1103004046, -- Rừng Thép - SKS (Cấp 5)
-    1103004058, -- Năng Lượng Băng Tuyết - SKS (Cấp 5)
-    1103004080, -- Khiết Hoa Nở Rộ - SKS (Cấp 5)
-    1103004087, -- Giai Điệu Tử Thần - SKS (Cấp 5)
-    1103005024, -- Quạ Đen - VSS (Cấp 5)
-    1103005048, -- Trinh Sát Tuyết Trắng - VSS (Cấp 3)
-    1103009022, -- Mùa Hoa Đào - SLR (Cấp 5)
-    1103009037, -- Ngọn Lửa Ma Thuật - SLR (Cấp 5)
-    1103009051, -- Ma Mộng - SLR (Cấp 5)
-    1103009042, -- Thanh Âm Hải Huyền - SLR (Cấp 3)
-    1103006030, -- Sông Băng - Mini14 (Cấp 7)
-    1103006046, -- Nét Đẹp Thuần Khiết - Mini14 (Cấp 5)
-    1103006058, -- Mèo Chiêu Tài - Mini14 (Cấp 5)
-    1103006063, -- Tay Đua Gan Dạ - Mini14 (Cấp 5)
-    1103006075, -- Nhịp Chiến Nhanh - Mini14 (Cấp 5)
-    1103007028, -- Vương Quốc Rồng - Mk14 (Cấp 8)
-    1103007020, -- Sức Mạnh Ngân Hà - Mk14 (Cấp 5)
-    1103007038, -- Rồng Sữa Mềm Mại - Mk14 (Cấp 5)
-    1103007043, -- Hộp Quà May Mắn - Mk14 (Cấp 5)
-    1103012010, -- Khủng Long Ephialtes - AMR (Cấp 8)
-    1103012019, -- Hỏa Thần - AMR (Cấp 7)
-    1103012031, -- Vô Âm Ly Biệt - AMR (Cấp 7)
-    1103012039, -- Đại Chiến Huyễn Sắc - AMR (Cấp 7)
-    1103012024, -- Tinh Thể Onyx - AMR (Cấp 5)
-    1103100007, -- Thú Săn Mồi - Mk12 (Cấp 5)
-    1103102007, -- Chiến Hạm Vũ Trụ - DSR (Cấp 7)
-    1103103007, -- Vinh Quang Chiến Binh - M1 Garand (Cấp 7)
+                    1102001120,
+                    1102001130,
+                    1102001024,
+                    1102001036,
+                    1102001058,
+                    1102001069,
+                    1102001089,
+                    1102001103,
+                    1102001102,
+                    1102002438,
+                    1102002446,
+                    1102002043,
+                    1102002061,
+                    1102002136,
+                    1102002424,
+                    1102002053,
+                    1102002070,
+                    1102002090,
+                    1102002112,
+                    1102002117,
+                    1102002129,
+                    1102002143,
+                    1102003080,
+                    1102003100,
+                    1102003020,
+                    1102003031,
+                    1102003039,
+                    1102003052,
+                    1102003065,
+                    1102003072,
+                    1102003090,
+                    1102004018,
+                    1102004034,
+                    1102004048,
+                    1102005064,
+                    1102005007,
+                    1102005020,
+                    1102005041,
+                    1102005052,
+                    1102005057,
+                    1102005072,
+                    1102005078,
+                    1102007019,
+                    1102007022,
+                    1102105012,
+                    1102105028,
+                    1102105018,
 
-    -- [ SHOTGUN & MACHINE GUN (S12K, DBS, M249, DP-28, MG3...) ]
-    1104001035, -- Độc Hồn - S686 (Cấp 5)
-    1104002022, -- Chạng Vạng - S1897 (Cấp 5)
-    1104002049, -- Xung Kích Sắc Màu - S1897 (Cấp 3)
-    1104003026, -- S12K GACKT (Cấp 7)
-    1104003037, -- Kích Hoạt Nguyên Tử - S12K (Cấp 5)
-    1104003046, -- Trái Tim Cyber - S12K (Cấp 5)
-    1104004035, -- Chiến Giáp Quái Thú - DBS (Cấp 5)
-    1104004041, -- Sandsinger - DBS (Cấp 5)
-    1104004051, -- Okarun - DBS (Cấp 5)
-    1104004024, -- Báo Sắc Màu - DBS (Cấp 3)
-    1104102004, -- Tàn Tích Hoàng Kim - NS2000 (Cấp 3)
-    1105001034, -- Pháo Giáng Sinh - M249 (Cấp 7)
-    1105001048, -- Nữ Đế Ánh Sáng - M249 (Cấp 7)
-    1105001069, -- Vương Quyền Hắc Ám - M249 (Cấp 7)
-    1105001020, -- Nữ Hoàng Băng Giá M249 V (Cấp 5)
-    1105001054, -- Stargaze Fury - M249 (Cấp 5)
-    1105001062, -- Graffiti Đường Phố - M249 (Cấp 5)
-    1105001075, -- Cá Mập Thép - M249 (Cấp 4)
-    1105002091, -- Huyết Họa - DP28 (Cấp 8)
-    1105002018, -- Sát Thủ Bí Ẩn - DP-28 (Cấp 5)
-    1105002035, -- Ngọc Long - DP-28 (Cấp 5)
-    1105002058, -- Chiến Binh Hàng Hải - DP28 (Cấp 5)
-    1105002063, -- Rồng Thần Shenron - DP-28 (Cấp 5)
-    1105002071, -- Chiến Sĩ Thần Giáp - DP-28 (Cấp 5)
-    1105002076, -- Mèo Số Hóa - DP-28 (Cấp 5)
-    1105002083, -- DP-28 Frieren's Staff (Cấp 5)
-    1105002096, -- Hồ Tộc - DP-28 (Cấp 3)
-    1105010019, -- Chiến Thần Bầu Trời - MG3 (Cấp 7)
-    1105010008, -- Thiên Khung - MG3 (Cấp 5)
-    1105010026, -- Mina Ashiro - MG3 (Cấp 5)
+                    1103001202,
+                    1103001060,
+                    1103001079,
+                    1103001101,
+                    1103001129,
+                    1103001146,
+                    1103001154,
+                    1103001179,
+                    1103001191,
+                    1103001085,
+                    1103001160,
+                    1103001183,
+                    1103002030,
+                    1103002059,
+                    1103002087,
+                    1103002106,
+                    1103002156,
+                    1103002049,
+                    1103002047,
+                    1103002094,
+                    1103003022,
+                    1103003030,
+                    1103003042,
+                    1103003051,
+                    1103003062,
+                    1103003079,
+                    1103003087,
+                    1103003099,
+                    1103003092,
+                    1103004037,
+                    1103004046,
+                    1103004058,
+                    1103004080,
+                    1103004087,
+                    1103005024,
+                    1103005048,
+                    1103009022,
+                    1103009037,
+                    1103009051,
+                    1103009042,
+                    1103006030,
+                    1103006046,
+                    1103006058,
+                    1103006063,
+                    1103006075,
+                    1103007028,
+                    1103007020,
+                    1103007038,
+                    1103007043,
+                    1103012010,
+                    1103012019,
+                    1103012031,
+                    1103012039,
+                    1103012024,
+                    1103100007,
+                    1103102007,
+                    1103103007,
 
-    -- [ CẬN CHIẾN & VŨ KHÍ KHÁC (Skorpion, Nỏ, Chảo, Dao...) ]
-    1106008013, -- Mật Mã Vàng - Skorpion (Cấp 5)
-    1106008022, -- Bí Ẩn Tinh Tú - Skorpion (Cấp 3)
-    1106011008, -- Rồng Rắn Lên Mây - MP7 Kép (Cấp 5)
-    1106011003, -- Thợ Săn Kẹo - MP7 (Cấp 3)
-    1107001018, -- Chúa Hề Thịnh Nộ - Nỏ (Cấp 3)
-    1107098003, -- Rung Chấn Công Nghệ - MGL (Cấp 3)
-    1108001057, -- Săn Rồng - Dao (Cấp 3)
-    1108001064, -- Đoản Kiếm Yor SPY×FAMILY (Cấp 3)
-    1108001069, -- Ki Sword (Cấp 3)
-    1108001081, -- Rìu Godzilla Bốc Lửa (Cấp 3)
-    1108001085, -- Kiếm Trung Đoàn Trinh Sát Cấp 3
-    1108001098, -- Thương Đảo Ngược Thiên Đường - Dao (Cấp 3)
-    1108001104, -- Xích Tay - Dao (Cấp 3)
-    1108002059, -- Đinh Ba Thủy Triều Thịnh Nộ (Cấp 5)
-    1108004125, -- Hũ Mật Ong - Chảo (Cấp 5)
-    1108004160, -- Cá Sấu - Chảo (Cấp 5)
-    1108004145, -- Đêm Nhạc Rock - Chảo (Cấp 5)
-    1108004283, -- Vinh Quang - Chảo (Cấp 6)
-    1108004337, -- Chảo Điện Nguyên Tử (Cấp 6)
-    1108004356, -- Gà Rán - Chảo (Cấp 3)
-    1108004365, -- Yokai Huyền Bí - Chảo (Cấp 3)
-    1108004377, -- Chảo Cánh Cụt Vui Vẻ (Cấp 5)
-    1108004416, -- Quạt Vũ Điệu Nóng Bỏng - Chảo (Cấp 3)
-    1108005050, -- Rồng Băng Giá - Dao Găm (Cấp 3)
+                    1104001035,
+                    1104002022,
+                    1104002049,
+                    1104003026,
+                    1104003037,
+                    1104003046,
+                    1104004035,
+                    1104004041,
+                    1104004051,
+                    1104004024,
+                    1104102004,
+                    1105001034,
+                    1105001048,
+                    1105001069,
+                    1105001020,
+                    1105001054,
+                    1105001062,
+                    1105001075,
+                    1105002091,
+                    1105002018,
+                    1105002035,
+                    1105002058,
+                    1105002063,
+                    1105002071,
+                    1105002076,
+                    1105002083,
+                    1105002096,
+                    1105010019,
+                    1105010008,
+                    1105010026,
 
-    -- ==============================================================================
-    -- 2. FULL SIÊU XE (VIP VEHICLES)
-    -- ==============================================================================
-    -- [ McLaren ]
-    1961007, -- McLaren 570S (Đen)
-    1961010, -- McLaren 570S (Trắng)
-    1961012, -- McLaren 570S (Hồng)
-    1961013, -- McLaren 570S (Vàng Trắng)
-    1961014, -- McLaren 570S (Vàng Đen)
-    1961015, -- McLaren 570S (Ánh Kim)
-    1961147, -- McLaren P1 (Trời Sao)
-    1961148, -- McLaren P1 (Hồng Rực Rỡ)
-    1961149, -- McLaren P1 (Vàng Núi Lửa)
-    1907054, -- Xe Đua Đội McLaren F1 (Điện Tử)
-    1907058, -- Xe Đua Đội McLaren F1
-    1907059, -- Xe Đua Đội McLaren F1 (Chiến Thắng)
+                    1106008013,
+                    1106008022,
+                    1106011008,
+                    1106011003,
+                    1107001018,
+                    1107098003,
+                    1108001057,
+                    1108001064,
+                    1108001069,
+                    1108001081,
+                    1108001085,
+                    1108001098,
+                    1108001104,
+                    1108002059,
+                    1108004125,
+                    1108004160,
+                    1108004145,
+                    1108004283,
+                    1108004337,
+                    1108004356,
+                    1108004365,
+                    1108004377,
+                    1108004416,
+                    1108005050,
 
-    -- [ Koenigsegg ]
-    1961016, -- Koenigsegg Jesko (Xám Bạc)
-    1961017, -- Koenigsegg Jesko (Cầu Vồng)
-    1961018, -- Koenigsegg Jesko (Bình Minh)
-    1961029, -- Koenigsegg One:1 Gilt
-    1961030, -- Koenigsegg One:1 Cyber Nebula
-    1961031, -- Koenigsegg One:1 Jade
-    1961032, -- Koenigsegg One:1 Phoenix
-    1903074, -- Koenigsegg Gemera (Xám Bạc)
-    1903075, -- Koenigsegg Gemera (Cầu Vồng)
-    1903076, -- Koenigsegg Gemera (Bình Minh)
+                    1961007,
+                    1961010,
+                    1961012,
+                    1961013,
+                    1961014,
+                    1961015,
+                    1961147,
+                    1961148,
+                    1961149,
+                    1907054,
+                    1907058,
+                    1907059,
 
-    -- [ Lamborghini ]
-    1961020, -- Lamborghini Aventador SVJ Verde Alceo
-    1961021, -- Lamborghini Centenario Galassia
-    1961024, -- Lamborghini Aventador SVJ Blue
-    1961025, -- Lamborghini Centenario Carbon Fiber
-    1961144, -- Lamborghini Invencible Rosso Efesto
-    1961145, -- Lamborghini Invencible Nebula Drift
-    1903079, -- Lamborghini Estoque Oro
-    1903080, -- Lamborghini Estoque Metal Grey
-    1908066, -- Lamborghini Urus Pink
-    1908067, -- Lamborghini Urus Giallo Inti
+                    1961016,
+                    1961017,
+                    1961018,
+                    1961029,
+                    1961030,
+                    1961031,
+                    1961032,
+                    1903074,
+                    1903075,
+                    1903076,
 
-    -- [ Bugatti ]
-    1961041, -- Bugatti Veyron 16.4 (Sắc Màu)
-    1961042, -- Bugatti Veyron 16.4 (Vàng)
-    1961043, -- Bugatti Veyron 16.4
-    1961044, -- Bugatti La Voiture Noire
-    1961045, -- Bugatti La Voiture Noire (Hợp Kim)
-    1961046, -- Bugatti La Voiture Noire (Chiến Binh)
-    1961047, -- Bugatti La Voiture Noire (Tinh Vân)
-    1961151, -- Bugatti Bolide (Lưỡi Gương)
-    1961152, -- Bugatti Bolide (Bỉ Ngạn)
-    1961153, -- Bugatti Bolide (Ảo Ảnh Hồ Băng)
+                    1961020,
+                    1961021,
+                    1961024,
+                    1961025,
+                    1961144,
+                    1961145,
+                    1903079,
+                    1903080,
+                    1908066,
+                    1908067,
 
-    -- [ Aston Martin ]
-    1961048, -- Aston Martin Valkyrie (Luminous Diamond)
-    1961049, -- Aston Martin Valkyrie (Racing Green)
-    1915005, -- Aston Martin DBS Volante (Deep Cosmos)
-    1915006, -- Aston Martin DBS Volante (Celestial Pink)
-    1915007, -- Aston Martin DBS Volante (Black-Bronze Satin)
-    1908084, -- Aston Martin DBX707 (Neon Purple)
-    1908085, -- Aston Martin DBX707 (Quasar Blue)
+                    1961041,
+                    1961042,
+                    1961043,
+                    1961044,
+                    1961045,
+                    1961046,
+                    1961047,
+                    1961151,
+                    1961152,
+                    1961153,
 
-    -- [ Pagani ]
-    1961051, -- Pagani Zonda R (Tricolore Carbon)
-    1961052, -- Pagani Zonda R (Bianco Benny)
-    1961053, -- Pagani Zonda R (Melodic Midnight)
-    1961054, -- Pagani Imola (Grigio Montecarlo)
-    1961055, -- Pagani Imola (Crystal Clear Carbon)
-    1961056, -- Pagani Imola (Nebula Dream)
-    1961057, -- Pagani Imola (Arctic Aegis)
+                    1961048,
+                    1961049,
+                    1915005,
+                    1915006,
+                    1915007,
+                    1908084,
+                    1908085,
 
-    -- [ Bentley ]
-    1961137, -- Bentley Batur (Kim Cương Lấp Lánh)
-    1961138, -- Bentley Batur (Tận Cùng Thời Gian)
-    1961139, -- Bentley Betayga Azure (Vương Quốc Huyền Ảo)
-    1903200, -- Bentley Flying Spur Mulliner (Tinh Vân Xanh)
-    1903201, -- Bentley Flying Spur Mulliner (Dòng Chảy Vịnh Hẹp)
-    1908094, -- Bentley Betayga Azure (Mưa Hoa)
-    1908095, -- Bentley Betayga Azure (Đêm Yên Tĩnh)
-    1915008, -- Bentley Continental GTC Mulliner (Mộng Cảnh Lung Linh)
-    1915009, -- Bentley Continental GTC Mulliner (Quý Tộc Áo Tím)
+                    1961051,
+                    1961052,
+                    1961053,
+                    1961054,
+                    1961055,
+                    1961056,
+                    1961057,
 
-    -- [ Maserati ]
-    1961038, -- Maserati MC20 Bianco Audace
-    1961039, -- Maserati MC20 Rosso Vincente
-    1961040, -- Maserati MC20 Sogni
-    1908075, -- Maserati Levante Blu Emozione
-    1908076, -- Maserati Luce Arancione
-    1908077, -- Maserati Levante Neon Urbano
-    1908078, -- Maserati Levante Firmamento
+                    1961137,
+                    1961138,
+                    1961139,
+                    1903200,
+                    1903201,
+                    1908094,
+                    1908095,
+                    1915008,
+                    1915009,
 
-    -- [ Dodge / SRT ]
-    1961036, -- Dodge Challenger SRT Hellcat - Blaze
-    1961037, -- Dodge Challenger SRT Hellcat - Lime
-    1961050, -- Dodge Challenger SRT Hellcat Jailbreak - Hellfire
-    1961136, -- Dodge Challenger SRT Hellcat - Blaze
-    1961150, -- Dodge Challenger SRT Hellcat Jailbreak - Hellfire
-    1903088, -- Dodge Charger SRT Hellcat - Fuchsia
-    1903089, -- Dodge Charger SRT Hellcat - Tuscan Torque
-    1903090, -- Dodge Charger SRT Hellcat Jailbreak - Violet Venom
-    1903189, -- Dodge Charger SRT Hellcat - Tuscan Torque
-    1903190, -- Dodge Charger SRT Hellcat Jailbreak - Violet Venom
-    1908086, -- Dodge Hornet - Scarlet Sting
-    1908088, -- Dodge Hornet GLH Concept - Redline
-    1908089, -- Dodge Hornet - Sunburst
-    1908188, -- Dodge Hornet GLH Concept - Redline
-    1908189, -- Dodge Hornet - Sunburst
-    1505000014,
+                    1961038,
+                    1961039,
+                    1961040,
+                    1908075,
+                    1908076,
+                    1908077,
+                    1908078,
 
-    -- [ Porsche ]
-    1961062, -- Porsche 918 Spyder (Dòng Nước)
-    1961063, -- Porsche 918 Spyder (964 Bạc Ánh Kim)
-    1961064, -- Porsche 918 Spyder (Hồng)
-    1903218, -- Porsche Panamera Turbo S (Lam Ngọc)
-    1903219, -- Porsche Panamera Turbo S (Xanh Viper)
-    1908108, -- Porsche Cayenne Turbo GT (Đường Đua Rực Lửa)
-    1908109, -- Porsche Cayenne Turbo GT (Cam Dung Nham)
-    1915021, -- Porsche 911 Carrera 4 GTS Cabriolet (Ngàn Sao)
-    1915022, -- Porsche 911 Carrera 4 GTS Cabriolet (Đỏ Ruby)
+                    1961036,
+                    1961037,
+                    1961050,
+                    1961136,
+                    1961150,
+                    1903088,
+                    1903089,
+                    1903090,
+                    1903189,
+                    1903190,
+                    1908086,
+                    1908088,
+                    1908089,
+                    1908188,
+                    1908189,
 
-    -- [ Shelby / Ford ]
-    1961058, -- Shelby 427 Cobra (Xanh & Trắng)
-    1961059, -- Shelby 427 Cobra (Graffiti Phục Cổ)
-    1903210, -- Shelby GT500 (Đen & Đỏ)
-    1903211, -- Shelby GT500 (Người Ngoài Hành Tinh Cyber)
-    1961068, -- Ford Mustang GTD (Huyền Thoại Xanh Tươi)
-    1961069, -- Ford Mustang GTD (Tinh Thần Nước Mỹ)
+                    1961062,
+                    1961063,
+                    1961064,
+                    1903218,
+                    1903219,
+                    1908108,
+                    1908109,
+                    1915021,
+                    1915022,
 
-    -- [ Lotus ]
-    1961060, -- Lotus Emira (Rừng Sâu Thẫm)
-    1961061, -- Lotus Emira (Lướt Sắc Xanh)
+                    1961058,
+                    1961059,
+                    1903210,
+                    1903211,
+                    1961068,
+                    1961069,
 
-    -- [ Apollo ]
-    1961065, -- Apollo EVO (Vàng Rực Rỡ)
-    1961066, -- Apollo EVO (Hoàng Hôn)
-    1961067, -- Apollo EVO (Băng Giá)
-    1903220, -- Apollo Intensa Emozione (Hỏa Ngục Nóng Chảy)
-    1903221, -- Apollo Intensa Emozione (Bóng Ma Tím)
-    1903222, -- Apollo Intensa Emozione (Quyết Đấu)
-    1903223, -- Apollo Intensa Emozione (Bão Tố)
+                    1961060,
+                    1961061,
 
-    -- [ SSC Tuatara ]
-    1961140, -- Ảo Ảnh Hoa Hồng SSC Tuatara
-    1961141, -- Hạc Trời SSC Tuatara
-    1961142, -- Đao Bình Minh SSC Tuatara Striker
-    1961143, -- Màn Đêm Xanh SSC Tuatara Striker
+                    1961065,
+                    1961066,
+                    1961067,
+                    1903220,
+                    1903221,
+                    1903222,
+                    1903223,
 
-    -- [ Tesla ]
-    1903071, -- Tesla Roadster (Kim Cương)
-    1903072, -- Tesla Roadster (Pha Lê Tím)
-    1903073, -- Tesla Roadster (Xanh Biển Cả)
+                    1961140,
+                    1961141,
+                    1961142,
+                    1961143,
 
-    -- [ Ducati / Motor VIP ]
-    1901073, -- DUCATI Panigale V4S
-    1901074, -- Ducati Panigale V4S Black Phantom
-    1901075, -- Ducati Panigale V4S Crimson Storm
-    1901076, -- Ducati Panigale V4S Swift Mirage
+                    1903071,
+                    1903072,
+                    1903073,
 
-    -- ==============================================================================
-    -- 3. FULL BAY DÙ (DÙ RƠI, TÀU LƯỢN, VÁN TRƯỢT BAY)
-    -- ==============================================================================
-    -- [ DÙ (Parachutes) ]
-    1401000, -- New Years Blessing Parachute
-    1401001, -- Happy New Year Parachute
-    1401002, -- Dù Xương Đỏ
-    1401003, -- Dù tiểu quỷ tinh nghịch
-    1401005, -- Dù nhện biến hình
-    1401006, -- Dù Mùa 5
-    1401007, -- Dù sinh nhật
-    1401008, -- Dù Sếu Vàng
-    1401009, -- Dù Quỷ Đỏ
-    1401010, -- Dù hoa bách thảo
-    1401011, -- Dù anh đào
-    1401012, -- Dù Campus Tournament
-    1401013, -- Dù Joker
-    1401014, -- Dù chú hề
-    1401015, -- Carabao Parachute
-    1401016, -- Orange Life Parachute
-    1401017, -- Dù ưng vàng
-    1401018, -- Dù Quán quân Mùa 8
-    1401019, -- Dù Đội trưởng Ryan
-    1401020, -- Dù kẻ lang thang
-    1401021, -- Dù cung trăng
-    1401022, -- OPPO F11 PRO SURVIVOURS PARACHUTE
-    1401023, -- Dù lãnh chúa Sekigahara (Vuông)
-    1401024, -- Dù Đồng Minh Loot Thính
-    1401025, -- Dù Đêm Mê Hoặc (Vuông)
-    1401026, -- Dù cát tường
-    1401027, -- Dù PMCO
-    1401028, -- Dù Quán quân Mùa 7
-    1401029, -- Dù sinh nhật rực rỡ
-    1401031, -- Dù Quán quân Mùa 6
-    1401032, -- Dù Dao Găm Đỏ
-    1401033, -- Dù WALKER
-    1401034, -- Dù Phù Thủy Băng Giá
-    1401035, -- Dù người thách đấu
-    1401036, -- Dù BAPE X PUBGM CAMO
-    1401037, -- Dù Godzilla (Trắng)
-    1401038, -- Dù Godzilla (Vàng)
-    1401039, -- Dù Godzilla (Xanh)
-    1401040, -- Dù Monarch
-    1401041, -- Dù Cà Ri
-    1401043, -- Dù Người Gác Đêm
-    1401044, -- Dù hoa hồng đen
-    1401045, -- Dù Mèo May Mắn
-    1401046, -- Dù Đêm u ám
-    1401047, -- Dù Cá Voi Sát Thủ
-    1401048, -- Dù thủy quái Kraken
-    1401050, -- Dù giai điệu âm nhạc
-    1401051, -- Dù OPPO Reno
-    1401052, -- Dù OPPO VOOC
-    1401053, -- Dù Đêm Mê Hoặc
-    1401054, -- Dù Chú Heo Tinh Nghịch
-    1401055, -- Dù Red (Dài)
-    1401056, -- PMJC Parachute
-    1401057, -- PMSC Parachute
-    1401059, -- Dù Quán quân Draconian
-    1401060, -- Dù lãnh chúa Sekigahara
-    1401061, -- Dù Tiểu Quỷ
-    1401062, -- Dù Quán quân Mùa 9
-    1401063, -- Dù Quán quân Mùa 10
-    1401064, -- Dù Mèo Đen
-    1401065, -- Dù Gà trống
-    1401066, -- Dù Mọt Sách Băng Giá
-    1401067, -- Dù Người Giảm Đau #11
-    1401068, -- Super Power Parachute
-    1401071, -- Dù Luân Hồi Vô Tận
-    1401072, -- Dù Chúa Tể Muôn Loài
-    1401074, -- Dù Bí Ngô Kinh Dị
-    1401085, -- Dù Gà Thơm Ngon
-    1401086, -- Dù Quán quân Mùa 11
-    1401087, -- Dù Hoa Sen Máu
-    1401088, -- Dù Hành Tinh Trôi Dạt
-    1401089, -- Dù Quán Quân Mùa 12
-    1401090, -- Dù Ninja Sát Thủ
-    1401091, -- Dù Neko Sakura
-    1401092, -- Dù Người Tiên Phong
-    1401094, -- Dù Fantasy Girl
-    1401095, -- Dù Tranh Vẽ Chiến Trường
-    1401096, -- Dù Người Phán Quyết
-    1401097, -- Dù Africa Pride
-    1401098, -- Dù Africa Unite
-    1401100, -- Dù Cậu Vàng
-    1401102, -- Dù đặc vụ PMSC World Cup
-    1401103, -- Dù Quân Đoàn Thất Lạc
-    1401104, -- Dù Giải Đấu PMCO
-    1401106, -- Dù Trung Úy Vũ Trụ
-    1401107, -- Dù Đầy Tớ Huyết Nha
-    1401108, -- Dù Street Dancer 3
-    1401109, -- Dù Unique KingCard
-    1401111, -- Dù Bánh Ú
-    1401112, -- Dù Gào Thét
-    1401113, -- Dù Thủ Vệ Tự Do
-    1401115, -- Dù Kẹo Ngọt
-    1401117, -- Dù Cao Bồi Viễn Tây
-    1401119, -- Dù Giáp Samurai
-    1401122, -- Incredible Parachute
-    1401124, -- Dù Warrior
-    1401125, -- Dù Quý Cô Gothic
-    1401127, -- Dù Thần Thoại Ả Rập
-    1401128, -- Dù Nhà Vô Địch Arena
-    1401129, -- Dù Quán Quân Mùa 13
-    1401130, -- Dù Gorilla
-    1401131, -- Dù PMGC
-    1401133, -- Dù Mùa 15
-    1401134, -- Dù Tulip
-    1401135, -- Dù Ác Ma Cuồng Nộ
-    1401137, -- Dù Mùa 14
-    1401138, -- Dù Pro League (Vàng)
-    1401139, -- Dù Pro League (Bạc)
-    1401140, -- Dù Lạc Đà Bảnh Bao
-    1401141, -- Dù Gà Rán
-    1401142, -- Dù CLB Hoàng Gia
-    1401145, -- Dù Bảy Sắc
-    1401146, -- Dù Mountain Dew
-    1401147, -- Dù Tư Tế Tối Cao
-    1401148, -- Dù Idol
-    1401149, -- Dù Dang Rộng Đôi Cánh
-    1401150, -- Dù Chiến Binh Thép
-    1401151, -- Dù Quán Quân Mùa 16
-    1401152, -- Dù Liềm Tử Thần
-    1401153, -- Dù emoji Thỏa Mãn
-    1401154, -- Dù emoji
-    1401155, -- Dù emoji Vui Nhộn
-    1401156, -- Dù Qualcomm
-    1401157, -- Dù Điểm Sơ Tán
-    1401159, -- Dù Lãnh Chúa Độc Tài
-    1401160, -- Dù Kẹp Hạt Dẻ Vui Vẻ
-    1401161, -- Dù Long Vương
-    1401163, -- Dù Giáp Chiến Thần
-    1401164, -- Dù Giai Điệu Yêu Thương
-    1401165, -- Dù Quán Quân Mùa 17
-    1401167, -- Dù Ánh Trăng Huyền Bí
-    1401168, -- Dù Tiệc Disco
-    1401169, -- Dù Quán Quân Mùa 18
-    1401170, -- Dù Tuyết Anh Đào
-    1401171, -- Dù Tổ Ong
-    1401174, -- Dù Quán Quân Mùa 19
-    1401177, -- Dù Quán Quân C1S1
-    1401178, -- Dù Băng Cát Sét
-    1401179, -- Dù El Diablo
-    1401181, -- Chúa Tể Băng Giá - Dù
-    1401182, -- Dù Kẻ Săn Mồi Biển Xanh
-    1401183, -- Dù Mộng Điệp
-    1401184, -- Dù Bọ Cánh Cứng
-    1401186, -- Dù Rùa và Thỏ
-    1401187, -- Dù Nhịp Bước Mạnh Mẽ
-    1401188, -- Dù PMPL Mùa Xuân 2021
-    1401189, -- Dù GodzillaVsKong
-    1401190, -- Dù Hành Trình Kỳ Diệu
-    1401191, -- Dù Dấu Ấn Vũ Trụ
-    1401192, -- Dù Đầu Bếp Gà
-    1401193, -- Dù Nghệ Thuật Sắc Màu
-    1401194, -- Dù Aerial Punk Rich Brian
-    1401195, -- Dù OPPO
-    1401196, -- Dù BUG
-    1401197, -- Dù Chúa Tể Bánh Răng
-    1401198, -- Dù Xiaomi
-    1401200, -- Dù Đôi Mắt Biển Sâu
-    1401201, -- Dù OnePlus
-    1401204, -- Dù foodpanda
-    1401205, -- Dù PMPL Mùa Thu 2021
-    1401208, -- Dù Thành Phố Trên Không
-    1401209, -- Dù Bóng Ma Tương Lai
-    1401210, -- Dù Mật Thám Cơ Khí
-    1401212, -- Dù Thành Phố Sắc Màu
-    1401213, -- Dù Súng Hoa Hồng
-    1401215, -- Dù Băng Giá
-    1401216, -- Dù Bản Đồ Kho Báu
-    1401217, -- Dù Cơn Sốt Giáng Sinh
-    1401218, -- Dù Họa Tiết Vàng
-    1401219, -- Dù Vương Quốc Vàng
-    1401220, -- Dù Hoàng Hôn Rực Rỡ
-    1401221, -- Dù Bồ Câu Trắng
-    1401222, -- Dù Vòng Xoay Thời Gian
-    1401223, -- Dù Zong
-    1401224, -- Dù Quán Quân C1S2
-    1401225, -- Dù Quán Quân C1S3
-    1401227, -- Dù Đại Hạ Giá
-    1401228, -- Dù Lãng Khách Thời Thượng
-    1401231, -- Dù PMGC 2021
-    1401232, -- Dù Liverpool FC
-    1401233, -- Dù Đột Phá
-    1401234, -- Dù Voi Sắc Màu
-    1401235, -- Dù Hợp Tác Egor Kreed
-    1401236, -- Gackt Moon Parachute
-    1401237, -- Dù Dune
-    1401238, -- Dù Guruh Gundala
-    1401239, -- Dù C2S4
-    1401240, -- Dù Baby Shark
-    1401241, -- Dù JAPAN LEAGUE S2
-    1401242, -- Dù Đầu Bếp Quái Thú
-    1401243, -- Dù Bá Chủ Đại Dương
-    1401244, -- Dù C2S5
-    1401245, -- Dù Nữ Hoàng Điện Tử
-    1401246, -- Dù Nhâm Dần
-    1401247, -- Dù Sắc Xuân
-    1401248, -- Dù Jujutsu Kaisen
-    1401249, -- Dù Shiba Inu
-    1401250, -- Dù Motorola
-    1401252, -- Dù Trận Chiến Trendy
-    1401254, -- Dù DJ Cá Tính
-    1401255, -- Dù Chị Chị Em Em
-    1401256, -- Dù Graffiti Neon
-    1401257, -- Dù C2S6
-    1401258, -- Dù Người Nhện: Không Còn Nhà
-    1401259, -- Dù Sát Thủ Thời Không
-    1401260, -- Dù Vùng Đất Hoang
-    1401261, -- Dù Sắc Màu
-    1401262, -- Dù Lễ Hội Sắc Màu
-    1401263, -- Dù Rạp Xiếc Thần Kỳ
-    1401264, -- Dù Thiếu Nữ Tóc Đỏ
-    1401265, -- Dù Bộ Đôi Hoàn Hảo
-    1401266, -- Dù Thiếu Nữ Song Sinh
-    1401267, -- Dù Cánh Cổng Kỳ Dị
-    1401268, -- Dù Thiếu Nữ Anime
-    1401269, -- Dù Gà Chiến Đấu
-    1401270, -- Dù Nến Xanh
-    1401271, -- Dù Hồn Ma Nghịch Ngợm
-    1401272, -- Dù Thiếu Nữ Cầu Nguyện
-    1401273, -- Dù Ma Nữ Đáng Yêu
-    1401274, -- Dù Evangelion NERV
-    1401275, -- Dù Chị Em Song Sinh
-    1401276, -- Dù PMPL Mùa Xuân 2022
-    1401277, -- Dù Gấu Teddy GB
-    1401278, -- Dù Sư Tử Thời Trang
-    1401280, -- Dù Kỷ Niệm Tuổi Thơ
-    1401281, -- Dù C3S7
-    1401282, -- Dù Mèo Khổng Lồ
-    1401283, -- Dù Butterfinger
-    1401284, -- Siêu Dù Nhảy
-    1401285, -- Dù Đồng Minh Mùa Hè
-    1401286, -- Dù Sóc Chuột
-    1401287, -- Dù Hỏa Diệm Ma Giáp
-    1401289, -- Dù Heartrocker
-    1401290, -- Dù Sư Tử Lưỡng Hà
-    1401291, -- Dù realme
-    1401292, -- Dù Lil Burger
-    1401294, -- Dù Dòng Sông Mộng Mơ
-    1401295, -- Dù C3S8
-    1401296, -- Dù Đêm Của Phép Màu
-    1401298, -- Dù Vinh Quang
-    1401299, -- Dù Bản Đồ Sao
-    1401300, -- Dù Chúa Tể Gai Độc
-    1401301, -- Dù Bóng Ma Và Nàng
-    1401302, -- Dù Gai Bé Bỏng
-    1401303, -- Dù Uqabi
-    1401308, -- Dù Phù Thủy Băng Giá
-    1401309, -- Dù Tốc Độ Cực Hạn
-    1401310, -- Dù PMWI 2022
-    1401311, -- BGMI Esports Parachute
-    1401312, -- PMJL SEASON3 Parachute
-    1401313, -- PMPS 2022 Parachute
-    1401314, -- Dù Chiến Binh Ngưu
-    1401315, -- Dù Quyền Lực Tối Thượng
-    1401316, -- Dù Đội Bóng Ả Rập
-    1401317, -- Dù Ngàn Sao Rực Rỡ
-    1401318, -- Dù Pháp Sư Thiên Văn
-    1401319, -- Dù C3S9
-    1401320, -- Dù BoBoiBoy
-    1401323, -- Dù Đường Đua Hoang Dã
-    1401324, -- Dù Tuần Lộc Trắng
-    1401325, -- Dù Rìu Hoàng Kim
-    1401326, -- Dù Vàng Huyền Bí
-    1401330, -- Dù Du Hành Tinh Vân
-    1401332, -- Dù Mèo Tuyết
-    1401334, -- Dù KFC
-    1401335, -- Dù Thủy Sư Cuồng Nộ
-    1401336, -- Dù Sọ Nham Thạch
-    1401337, -- Dù Bá Chủ Bầu Trời
-    1401338, -- Dù Grubhub
-    1401339, -- Dù AFA
-    1401340, -- Dù Huyền Thoại Siêu Sao Messi
-    1401343, -- Dù PMGC 2022
-    1401345, -- Dù Bản Đồ Kho Báu
-    1401346, -- Dù Nobru
-    1401347, -- Dù Sony
-    1401349, -- Dù Đột Kích Trên Không
-    1401351, -- Dù Nữ Hiệp
-    1401353, -- Dù Chú Hề Quỷ Quyệt
-    1401355, -- Dù Lý Tiểu Long
-    1401356, -- Dù Cặp Đôi Diễn Võ
-    1401357, -- Dù Donkey King
-    1401360, -- Dù Pro League
-    1401361, -- Dù Kế Hoạch Đỏ Thẫm
-    1401362, -- Dù C4S11
-    1401363, -- Dù Bản Đồ Vũ Trụ
-    1401364, -- Dù BESAMEER
-    1401365, -- Dù Nguồn Sáng Vinh Quang
-    1401366, -- Dù Ký Ức Xưa
-    1401367, -- Dù Bugatti
-    1401368, -- Dù Hóa Thạch Khủng Long
-    1401369, -- Dù Trốn Thoát T-Rex
-    1401370, -- Dù Dragon Ball Super
-    1401371, -- Dù C4S12
-    1401372, -- Dù Huyết Rồng
-    1401373, -- UNIVERSTAR BT21 Parachute
-    1401374, -- Dù HUAWEI AppGallery
-    1401375, -- Dù PMWI 2023
-    1401376, -- Dù C5S13
-    1401377, -- Dù Thỏ Disco
-    1401378, -- Dù Aston Martin
-    1401379, -- Dù Mùa Hè Trên Bãi Biển
-    1401380, -- Dù C5S14
-    1401381, -- Dù C5S15
-    1401382, -- Dù PMGC 2023
-    1401383, -- Dù KFC
-    1401385, -- Dù Yeti Khổng Lồ
-    1401386, -- Dù Pagani
-    1401387, -- Dù Báo Sắc Màu
-    1401388, -- Dù Bé Sóc Đáng Yêu
-    1401389, -- Dù Kỳ Giông Hồng
-    1401390, -- RS Swagster Parachute
-    1401391, -- Dù Gấu Trúc Ngọt Ngào
-    1401392, -- Dù Chiến Binh Hoa Hồng
-    1401393, -- Dù Cuộc Chiến Chính Nghĩa
-    1401394, -- Dù LINE FRIENDS
-    1401395, -- Dù Hồ Ly Thần Bí
-    1401396, -- Dù Zanmang Loopy
-    1401397, -- Hardik Sky Parachute
-    1401398, -- Dù C6S16
-    1401399, -- Dù Bóng Ma Quyến Rũ
-    1401400, -- Dù Bảo Hộ Hoàng Gia
-    1401401, -- Dù Bentley
-    1401402, -- SPY×FAMILY Dù
-    1401403, -- Dù Nhật Thực
-    1401404, -- Dù Chiến Sĩ Thần Giáp
-    1401405, -- Dù C6S17
-    1401406, -- Dù Giai Điệu Mèo Con
-    1401407, -- Dù Thành Phố Hỗn Loạn
-    1401408, -- Dù Đôi Cánh Cận Vệ
-    1401409, -- Dù Thiết Mã
-    1401410, -- Dù Bay Lướt Vũ Trụ
-    1401411, -- Dù C6 S18
-    1401412, -- Dù Nữ Đế Hắc Ám
-    1401413, -- Dù Hợp Tác Lamborghini
-    1401416, -- Dù Tượng Đá Cổ Xưa
-    1401417, -- Dù Đại Dương Xanh
-    1401418, -- KAKAO FRIENDS Parachute
-    1401419, -- Dù Infinix GT
-    1401420, -- Dù Esports World Cup 2024
-    1401421, -- Dù C7S19
-    1401422, -- Dù Thỏ Tinh Quái
-    1401423, -- Dù Hợp Tác VW
-    1401424, -- Dù Miêu Linh Sắc Màu
-    1401425, -- Dù Hắc Long Ma Nhãn
-    1401426, -- Dù Âm Dương
-    1401427, -- NieR:Automata Parachute
-    1401428, -- Dù Đam Mê Esports
-    1401429, -- Dù C7S20
-    1401430, -- Dù Venom: Kèo Cuối
-    1401431, -- Dù Bộ Tộc Ngân Hà
-    1401432, -- Dù Tuần Lộc Hoàng Gia
-    1401433, -- Dù McLaren
-    1401434, -- Dù PMGC 2024
-    1401435, -- Dù lượn Sói Tuyết
-    1401436, -- Dù lượn Bóng Nước
-    1401437, -- Dù lượn C7S21
-    1401438, -- Dù Cá Koi Xuân Sắc
-    1401439, -- Dù Đại Bàng
-    1401440, -- Dù Hoa Hồng Bóng Đêm
-    1401441, -- Opanchu Parachute
-    1401442, -- Neon Drop BE 6 Parachute
-    1401443, -- Dù C8S22
-    1401444, -- Dù Lượn Hắc Cốt
-    1401445, -- Dù Cực Quang Tinh Tú
-    1401446, -- Godzilla vs. Dù Destoroyah
-    1401447, -- Dù Thỏ Bồng Bềnh
-    1401448, -- Parachute(Frieren&Fern)
-    1401449, -- Dù C8S23
-    1401450, -- Dù Lượn Mã Số Hóa 
-    1401451, -- Dù Lượn Khuếch Đại Sắc Màu
-    1401452, -- Dù Hợp Tác Shelby
-    1401453, -- Dù Ráng Chiều Rực Cháy
-    1401454, -- Dù Attack on Titan
-    1401455, -- Dù Cơ Khí 
-    1401456, -- Mountain Dew Neon Shard Parachute
-    1401457, -- Dù C8S24
-    1401458, -- Dù Vũ Trụ
-    1401459, -- Dù Transformers
-    1401460, -- Dù Thần Mệnh
-    1401461, -- Dù Cún Yêu
-    1401462, -- Bbangbbang's diary Parachute
-    1401463, -- Realme Parachute
-    1401464, -- Dù Infinix GT
-    1401465, -- Dù C9S25
-    1401466, -- Dù Ác Quỷ
-    1401467, -- Dù Kaiju No. 8
-    1401468, -- Dù TEAM SONIC
-    1401469, -- Dù Hồ Điệp Lấp Lánh
-    1401470, -- Dù Lotus
-    1401471, -- Dù Bông Xù
-    1401472, -- Dù Gen Hoàn Hảo
-    1401473, -- Tokyo Revengers Parachute
-    1401474, -- Sky Striker Parachute
-    1401475, -- Dù C9S26
-    1401476, -- Dù Lượn Gấu Ngọt Ngào
-    1401477, -- Dù Balenciaga
-    1401478, -- Dù Lượn Tuyết Hàn
-    1401479, -- Dù Porsche
-    1401480, -- Dù Hắc Linh
-    1401481, -- Dù Chồn Chill
-    1401482, -- TV Anime DAN DA DAN Parachute
-    1401483, -- Dù C9S27
-    1401484, -- Dù Lượn Shuriken
-    1401485, -- Dù Bóng Ma Anh Quốc
-    1401486, -- Dù The King of Fighters
-    1401487, -- Dù Lượn Vũ Khúc
-    1401488, -- Dù Bảo Thạch
-    1401489, -- Dù Chuỗi Mùa Giải (2026H1)
-    1401490, -- Dù S28
-    1401491, -- Dù Trò Chơi Chúa Hề Lém Lĩnh
-    1401492, -- Dù Apollo
-    1401493, -- Dù Hacker Lạnh Lùng
-    1401494, -- Dù Hội Tụ Đa Chiều
-    1401495, -- Catch! Teenieping Parachute
-    1401496, -- SAKAMOTO TARO Parachute
-    1401497, -- Nakiri Ayame Parachute
-    1401498, -- Dù S29
-    1401499, -- Toxic Parachute
-    1401500, -- Dù Red (Tròn)
-    1401511, -- Dù Mèo Tinh Nghịch
-    1401513, -- Dù San Martin FC
-    1401515, -- Dù Mắt Quỷ
-    1401516, -- Dù Sóng Đêm
-    1401517, -- Dù Quả Quýt
-    1401519, -- Dù Gấu Ngáy Ngủ
-    1401520, -- Dù Hậu Duệ Đế Vương
-    1401521, -- Dù Mây Cuộn
-    1401526, -- Dù Hoa Văn Tráng Lệ
-    1401527, -- Dù Trái Tim Biển Cả
-    1401528, -- Dù Hành Tinh Mẹ
-    1401529, -- Dù Hoàng Tử Ánh Kim
-    1401530, -- Dù Giáp Gai
-    1401531, -- Dù Vùng Nguy Hiểm
-    1401532, -- Dù Ốc Biển
-    1401534, -- Dù Vịt Vàng B.Duck
-    1401538, -- Dù Thỏ Dịu Dàng
-    1401540, -- Dù Yeti
-    1401541, -- Dù Pixel Sắc Màu
-    1401542, -- Dù Mỹ Vị
-    1401543, -- Dù I Love Tao Kae Noi
-    1401544, -- Dù Vẹt Baby
-    1401545, -- Dù U.F.O
-    1401546, -- Dù Baby Shark
-    1401547, -- Dù Gấu Nhồi Bông
-    1401548, -- Dù Mèo Nghiêm Túc
-    1401549, -- Dù Vinh Quang Trường Tồn
-    1401551, -- Dù Nữ Vương Khôi Giáp
-    1401554, -- Dù Khủng Long Pixel
-    1401555, -- Dù Cánh Bướm Hoàng Gia
-    1401556, -- Dù Hành Trình Ngọt Ngào
-    1401610, -- Dù Chúc Mừng Sinh Nhật
-    1401611, -- Dù Sân Khấu Lấp Lánh
-    1401613, -- Dù Thẩm Phán Anubis
-    1401615, -- Dù Thần Horus
-    1401616, -- Dù One Plus
-    1401617, -- Dù Sư Tử Hống
-    1401618, -- Dù Facebook
-    1401619, -- Dù Bùa Hộ Mệnh Pharaoh
-    1401620, -- Dù Pharaoh (Xanh)
-    1401621, -- Dù Huyết Nha
-    1401622, -- Dù LINE FRIENDS
-    1401623, -- Dù PMNC 2021
-    1401624, -- Dù Poseidon
-    1401625, -- Dù Công Chúa Bộ Lạc
-    1401628, -- Dù Phượng Hoàng Adarna Ảo Diệu
-    1401629, -- Dù Thiếu Nữ Sáng Thế
-    1401811, -- Giannis Parachute
-    1401813, -- Dù Hành Trình Anh Hùng
-    1401814, -- Dù Rock 'n' Roll
-    1401815, -- Dù Chỉ Huy Chiến Trường
-    1401816, -- Dù BURGER KING
-    1401817, -- Dù Chiến Binh Huyết Ưng
-    1401820, -- Dù Cá Chuồn
-    1401822, -- Dù Quái Thú Đầm Lầy
-    1401823, -- Dù Lãnh Chúa Phong
-    1401824, -- Dù Hộp Quà
-    1401826, -- Dù - Mối Tình Đầu
-    1401827, -- Dù Nữ Hoàng Cà Phê
-    1401828, -- Dù Vệ Binh Cổ Đại
-    1401829, -- Dù Cơn Giận Của Thần
-    1401832, -- Dù C4S10
-    1401833, -- Dù Quái Thú Mê Cung
-    1401835, -- Dù Poker Đối Kháng
-    1401836, -- Dù Trò Chơi Chú Hề
-    1401837, -- Dù Huyễn Ảnh
-    1401838, -- Dù BLUE LOCK
-    1401839, -- Dù Ford
-    1401840, -- Dù Harley-Davidson®
-    1401841, -- Dù Hoa Hồng Cốt
-    1401842, -- Dù Song Tử
-    1401843, -- Dù Lượn Vòng Nguyệt Quế
-    1401844, -- Parachute(Pubniku)
-    1401845, -- Dù S30
-    1401846, -- Dù Sự Kiện Trial of Fire
+                    1901073,
+                    1901074,
+                    1901075,
+                    1901076,
 
-    -- [ TÀU LƯỢN / VÁN TRƯỢT / THIẾT BỊ BAY (Gliders/Hoverboards) ]
-    4151001, -- Dù (Xanh)
-    4151002, -- Hiệu ứng nhảy dù (Vàng)
-    4151003, -- Khói Lượn Dù (Hồng)
-    4151004, -- Khói lượn xanh
-    4151006, -- Khói lượn cầu vồng
-    4151010, -- Thiết bị bay Bằng Chíu
-    4151012, -- Ván Trượt Chu Kỳ
-    4151013, -- Ván Trượt Tuyết
-    4151014, -- Ván trượt CHU KỲ 2
-    4151015, -- Khói Lượn Dù Chúc Mừng (3 màu)
-    4151017, -- Ván trượt Trái Tim Rừng Xanh
-    4151018, -- Ván trượt Sinh Nhật
-    4151019, -- Tàu Lượn Chiến Thần Tình Yêu
-    4151020, -- Ván Trượt Cảnh Vệ C3
-    4151021, -- Tàu Lượn Sứ Giả Của Thần
-    4151022, -- Tàu Lượn Cánh Vàng
-    4151023, -- Ván Trượt Hợp Tác Messi
-    4151024, -- Tàu Lượn Giáo Sĩ Đỏ Thẫm
-    4151025, -- Tàu Lượn Diều Giấy
-    4151026, -- Ván Trượt Đại Sư Võ Hồn
-    4151027, -- Ván Trượt Cycle 4
-    4151028, -- Ván Trượt Giọt Lệ Huyết
-    4151029, -- Tàu Lượn Nữ Đế Ánh Sáng
-    4151030, -- Tàu Lượn Ma Vương Huyết Hồn
-    4151031, -- Tàu Lượn Khủng Long Túi Tiền
-    4151032, -- Tàu Lượn Cánh Rồng Đỏ Thẫm
-    4151034, -- Cân Đẩu Vân
-    4151035, -- Tàu Lượn Giao Hưởng Gió
-    4151036, -- Ván Trượt Máy Dập Sóng
-    4151037, -- Ván Trượt CYCLE 5
-    4151038, -- Dù Lượn Ngọc Trai Tuyệt Hảo
-    4151040, -- Ván trượt Thợ Săn Điện Quang
-    4151041, -- Dù Lượn Xương Xanh
-    4151042, -- Tàu Lượn Công Chúa Công Nghệ
-    4151043, -- Tàu Lượn Công Chúa Công Nghệ
-    4151044, -- Ván Trượt Cá Mập
-    4151045, -- Dù Lượn Mùa Đông Hoàng Gia
-    4151046, -- Ván Trượt Lưỡi Dao Trời Xanh
-    4151056, -- Dù Lượn Mùa Đông Hoàng Gia
-    4151057, -- Ván Trượt Hỏa Hồ Ly
-    4151058, -- Dù Lượn LINE FRIENDS
-    4151059, -- Ván Trượt Xuyên Mây
-    4151060, -- Dù Lượn Xà Kim
-    4151061, -- Ván Trượt CYCLE 6
-    4151062, -- Khói Lượn Dù Zanmang Loopy
-    4151063, -- SPY×FAMILY Tàu Lượn Bond
-    4151064, -- Dù Lượn Thiên Sứ
-    4151065, -- Dù Lượn Thiên Sứ
-    4151066, -- Dù Lượn Đế Vương Thần Vực
-    4151067, -- Dù Lượn Kính Vạn Hoa
-    4151068, -- Tàu Lượn Chúa Tể Gai Độc
-    4151069, -- Tàu Lượn Tinh Vân Sấm Sét
-    4151070, -- Tàu Lượn Kỵ Binh Thần Giáp
-    4151071, -- Dù Lượn Vệ Thần Tình Ái
-    4151072, -- Dù Lượn Ngao Du Vũ Trụ
-    4151073, -- Dù Lượn Neon Huyền Bí
-    4151074, -- PUBGM X NewJeans Glider
-    4151075, -- Dù Lượn Vệ Thần Tình Ái
-    4151076, -- Tàu Lượn Cửu Phong Thiên Tôn
-    4151077, -- Máy Bay
-    4151078, -- Tàu Lượn Hải Mã Sắt
-    4151079, -- Tàu Lượn Đôi Cánh Thế Giới Ngầm
-    4541007, -- Crystal Frost Trail
-    4531007, -- Rainbow Foxspirit Trail
-    4151080, -- Ván Trượt Cycle 7
-    4151083, -- Dù Lượn Long Cốt
-    4151084, -- Hồng Hỏa Diệm - Kar98 (Cấp 8)
-    4151085, -- Dù Lượn Cánh Thép Xuyên Không
-    4151086, -- DP Drift Parachute
-    4151087, -- Dù Lượn Long Cốt
-    4151089, -- Dù Lượn Hắc Điểu 
-    4151090, -- Dù Lượn Giấc Mộng Ngọt Ngào
-    4151091, -- Tàu Lượn Nhà Khám Phá Vũ Trụ
-    4151092, -- Dù Lượn Lam Sư Tinh Hà
-    4151093, -- Dù Lượn Ngọc Lang Thiên Giới
-    4151094, -- Ván Trượt CYCLE 8
-    4151095, -- Dù Lượn Đôi Cánh Anukhra
-    4151096, -- Dù Lượn Đôi Cánh Pharaoh
-    4151097, -- Tàu Lượn Siêu Thú Ghidorah
-    4151098, -- Dù Lượn Thời Quang Khả Biến
-    4151099, -- Dù Lượn Vương Quyền Hắc Ám
-    4151103, -- Dù Lượn Chiến Xa Tinh Tú
-    4151104, -- Tàu Lượn Thiết Bị ODM
-    4151105, -- Dù Lượn Định Mệnh Huyết Chú
-    4151106, -- Dù Lượn Quang Ảo Điện Từ 
-    4151107, -- Dù Lượn Chiến Xa Tinh Tú
-    4151108, -- Tàu Lượn Laserbreak
-    4151109, -- Tàu Lượn Băng Thần
-    4151110, -- Tàu Lượn Long Thánh
-    4151111, -- Tàu Lượn Thợ Săn Phản Lực
-    4151112, -- Tàu Lượn Tà Thần Mỹ Quang
-    4151113, -- Ván Trượt CYCLE 9
-    4151114, -- Tàu Lượn Long Thánh
-    4151115, -- Tàu Lượn Băng Thần
-    4151117, -- Tàu Lượn Preondactyl
-    4151118, -- Dù Lượn Hồ Điệp Lấp Lánh
-    4151119, -- Dù Lượn Chổi Phép Thuật
-    4151120, -- Dù Lượn Long Kính
-    4151121, -- Mikey Glider
-    4151122, -- Dù Lượn Hồ Điệp Lấp Lánh
-    4151123, -- Tàu Lượn Băng Linh Lưu Ly
-    4151124, -- Tàu Lượn Huyết Dực Tử Thần
-    4151125, -- Tàu Lượn Vệ Binh Ngân Hà
-    4151126, -- Tàu Lượn Giải Trí
-    4151127, -- Tàu Lượn Linh Mộc Vĩnh Cửu
-    4151128, -- Tàu Lượn Thần Quang
-    4151129, -- Ván Trượt Chuỗi Mùa Giải (2026H1)
-    4151130, -- Tàu Lượn Nue
-    4151131, -- Tàu Lượn Phượng Hoàng Đế Vương
-    4151132, -- Tàu Lượn Huyết Dực Hắc Điểu
-    4151133, -- Tàu Lượn Dịch Chuyển Không Gian
-    4151134, -- Dù Lượn Đa Vũ Trụ
-    4151135, -- SAKAMOTO TARO Glider
-    4151138, -- Tàu Lượn Sấm Sét Đỏ
-    4151139, -- Tàu Lượn Hư Không
-    4151140, -- Tàu Lượn Song Tử
-    4151141, -- Tàu Lượn Cerberus
-    4151142, -- Tàu Lượn Ngọc Trai
-    4151143, -- Tàu Lượn Song Tử
-    202408087,
-    202408061,
-    1102001001,
-    4152031, -- Tàu Lượn Ma Vương Huyết Hồn
-    4152035, -- Cân Đẩu Vân
-    4152036, -- Windborne Euphony Glider
-    4152037, -- Ván Trượt Máy Dập Sóng
-    4152038, -- Ván Trượt CYCLE 5
-    4152039, -- Tàu Lượn Ngọc Trai Tuyệt Hảo
-    4152041, -- Boxerbolt Hoverboard (Shop)
-    4152042, -- Blueyonder Glider
-    4152043, -- Agile Charmer Glider
-    4152044, -- Agile Charmer Glider
-    4152045, -- Chilly Perch Glider
-    4152046, -- Foxy Flare Hoverboard
-    4152058, -- LINE FRIENDS Glider (Shop)
-    4152059, -- Cloud Piercer Hoverboard (Shop)
-    4152060, -- Golden Wings Glider (Shop)
-    4152061, -- CYCLE 6 Skateboard (Shop)
-    4152063, -- Tàu Lượn Bond SPY×FAMILY (Cửa Hàng)
-    4152066, -- Dù Lượn Đế Vương Thần Vực (Cửa Hàng)
-    4152067, -- Tàu Lượn Kính Vạn Hoa (Cửa Hàng)
-    4152068, -- Tàu Lượn Chúa Tể Gai Độc (Cửa Hàng)
-    4152069, -- Tàu Lượn Tinh Vân Sấm Sét (Cửa Hàng)
-    4152070, -- Tàu Lượn Kỵ Binh Thần Giáp (Cửa Hàng)
-    4152076, -- Tàu Lượn Cửu Phong Thiên Tôn (Cửa Hàng)
-    4152077, -- Tàu Lượn (Cửa Hàng)
-    4152078, -- Tàu Lượn Hải Mã Sắt (Cửa Hàng)
-    4152079, -- Tàu Lượn Đôi Cánh Thế Giới Ngầm (Cửa Hàng)
-    4152080, -- Ván Trượt CYCLE 7 (Cửa Hàng)
-    4152092, -- Tàu Lượn Lam Sư Tinh Hà (Cửa Hàng)
-    4152093, -- Tàu Lượn Ngọc Lang Thiên Giới (Cửa Hàng)
-    4152094, -- Ván Trượt CYCLE 8 (Cửa Hàng)
-    4152095, -- Dù Lượn Đôi Cánh Anukhra
-    4152096, -- Dù Lượn Đôi Cánh Pharaoh
-    4152097, -- Tàu Lượn Siêu Thú Ghidorah
-    4152098, -- Dù Lượn Thời Quang Khả Biến
-    4152099, -- Dù Lượn Vương Quyền Hắc Ám
-    4152116, -- Tàu Lượn Long Thánh (Sảnh Một Người)
+                    1401000,
+                    1401001,
+                    1401002,
+                    1401003,
+                    1401005,
+                    1401006,
+                    1401007,
+                    1401008,
+                    1401009,
+                    1401010,
+                    1401011,
+                    1401012,
+                    1401013,
+                    1401014,
+                    1401015,
+                    1401016,
+                    1401017,
+                    1401018,
+                    1401019,
+                    1401020,
+                    1401021,
+                    1401022,
+                    1401023,
+                    1401024,
+                    1401025,
+                    1401026,
+                    1401027,
+                    1401028,
+                    1401029,
+                    1401031,
+                    1401032,
+                    1401033,
+                    1401034,
+                    1401035,
+                    1401036,
+                    1401037,
+                    1401038,
+                    1401039,
+                    1401040,
+                    1401041,
+                    1401043,
+                    1401044,
+                    1401045,
+                    1401046,
+                    1401047,
+                    1401048,
+                    1401050,
+                    1401051,
+                    1401052,
+                    1401053,
+                    1401054,
+                    1401055,
+                    1401056,
+                    1401057,
+                    1401059,
+                    1401060,
+                    1401061,
+                    1401062,
+                    1401063,
+                    1401064,
+                    1401065,
+                    1401066,
+                    1401067,
+                    1401068,
+                    1401071,
+                    1401072,
+                    1401074,
+                    1401085,
+                    1401086,
+                    1401087,
+                    1401088,
+                    1401089,
+                    1401090,
+                    1401091,
+                    1401092,
+                    1401094,
+                    1401095,
+                    1401096,
+                    1401097,
+                    1401098,
+                    1401100,
+                    1401102,
+                    1401103,
+                    1401104,
+                    1401106,
+                    1401107,
+                    1401108,
+                    1401109,
+                    1401111,
+                    1401112,
+                    1401113,
+                    1401115,
+                    1401117,
+                    1401119,
+                    1401122,
+                    1401124,
+                    1401125,
+                    1401127,
+                    1401128,
+                    1401129,
+                    1401130,
+                    1401131,
+                    1401133,
+                    1401134,
+                    1401135,
+                    1401137,
+                    1401138,
+                    1401139,
+                    1401140,
+                    1401141,
+                    1401142,
+                    1401145,
+                    1401146,
+                    1401147,
+                    1401148,
+                    1401149,
+                    1401150,
+                    1401151,
+                    1401152,
+                    1401153,
+                    1401154,
+                    1401155,
+                    1401156,
+                    1401157,
+                    1401159,
+                    1401160,
+                    1401161,
+                    1401163,
+                    1401164,
+                    1401165,
+                    1401167,
+                    1401168,
+                    1401169,
+                    1401170,
+                    1401171,
+                    1401174,
+                    1401177,
+                    1401178,
+                    1401179,
+                    1401181,
+                    1401182,
+                    1401183,
+                    1401184,
+                    1401186,
+                    1401187,
+                    1401188,
+                    1401189,
+                    1401190,
+                    1401191,
+                    1401192,
+                    1401193,
+                    1401194,
+                    1401195,
+                    1401196,
+                    1401197,
+                    1401198,
+                    1401200,
+                    1401201,
+                    1401204,
+                    1401205,
+                    1401208,
+                    1401209,
+                    1401210,
+                    1401212,
+                    1401213,
+                    1401215,
+                    1401216,
+                    1401217,
+                    1401218,
+                    1401219,
+                    1401220,
+                    1401221,
+                    1401222,
+                    1401223,
+                    1401224,
+                    1401225,
+                    1401227,
+                    1401228,
+                    1401231,
+                    1401232,
+                    1401233,
+                    1401234,
+                    1401235,
+                    1401236,
+                    1401237,
+                    1401238,
+                    1401239,
+                    1401240,
+                    1401241,
+                    1401242,
+                    1401243,
+                    1401244,
+                    1401245,
+                    1401246,
+                    1401247,
+                    1401248,
+                    1401249,
+                    1401250,
+                    1401252,
+                    1401254,
+                    1401255,
+                    1401256,
+                    1401257,
+                    1401258,
+                    1401259,
+                    1401260,
+                    1401261,
+                    1401262,
+                    1401263,
+                    1401264,
+                    1401265,
+                    1401266,
+                    1401267,
+                    1401268,
+                    1401269,
+                    1401270,
+                    1401271,
+                    1401272,
+                    1401273,
+                    1401274,
+                    1401275,
+                    1401276,
+                    1401277,
+                    1401278,
+                    1401280,
+                    1401281,
+                    1401282,
+                    1401283,
+                    1401284,
+                    1401285,
+                    1401286,
+                    1401287,
+                    1401289,
+                    1401290,
+                    1401291,
+                    1401292,
+                    1401294,
+                    1401295,
+                    1401296,
+                    1401298,
+                    1401299,
+                    1401300,
+                    1401301,
+                    1401302,
+                    1401303,
+                    1401308,
+                    1401309,
+                    1401310,
+                    1401311,
+                    1401312,
+                    1401313,
+                    1401314,
+                    1401315,
+                    1401316,
+                    1401317,
+                    1401318,
+                    1401319,
+                    1401320,
+                    1401323,
+                    1401324,
+                    1401325,
+                    1401326,
+                    1401330,
+                    1401332,
+                    1401334,
+                    1401335,
+                    1401336,
+                    1401337,
+                    1401338,
+                    1401339,
+                    1401340,
+                    1401343,
+                    1401345,
+                    1401346,
+                    1401347,
+                    1401349,
+                    1401351,
+                    1401353,
+                    1401355,
+                    1401356,
+                    1401357,
+                    1401360,
+                    1401361,
+                    1401362,
+                    1401363,
+                    1401364,
+                    1401365,
+                    1401366,
+                    1401367,
+                    1401368,
+                    1401369,
+                    1401370,
+                    1401371,
+                    1401372,
+                    1401373,
+                    1401374,
+                    1401375,
+                    1401376,
+                    1401377,
+                    1401378,
+                    1401379,
+                    1401380,
+                    1401381,
+                    1401382,
+                    1401383,
+                    1401385,
+                    1401386,
+                    1401387,
+                    1401388,
+                    1401389,
+                    1401390,
+                    1401391,
+                    1401392,
+                    1401393,
+                    1401394,
+                    1401395,
+                    1401396,
+                    1401397,
+                    1401398,
+                    1401399,
+                    1401400,
+                    1401401,
+                    1401402,
+                    1401403,
+                    1401404,
+                    1401405,
+                    1401406,
+                    1401407,
+                    1401408,
+                    1401409,
+                    1401410,
+                    1401411,
+                    1401412,
+                    1401413,
+                    1401416,
+                    1401417,
+                    1401418,
+                    1401419,
+                    1401420,
+                    1401421,
+                    1401422,
+                    1401423,
+                    1401424,
+                    1401425,
+                    1401426,
+                    1401427,
+                    1401428,
+                    1401429,
+                    1401430,
+                    1401431,
+                    1401432,
+                    1401433,
+                    1401434,
+                    1401435,
+                    1401436,
+                    1401437,
+                    1401438,
+                    1401439,
+                    1401440,
+                    1401441,
+                    1401442,
+                    1401443,
+                    1401444,
+                    1401445,
+                    1401446,
+                    1401447,
+                    1401448,
+                    1401449,
+                    1401450,
+                    1401451,
+                    1401452,
+                    1401453,
+                    1401454,
+                    1401455,
+                    1401456,
+                    1401457,
+                    1401458,
+                    1401459,
+                    1401460,
+                    1401461,
+                    1401462,
+                    1401463,
+                    1401464,
+                    1401465,
+                    1401466,
+                    1401467,
+                    1401468,
+                    1401469,
+                    1401470,
+                    1401471,
+                    1401472,
+                    1401473,
+                    1401474,
+                    1401475,
+                    1401476,
+                    1401477,
+                    1401478,
+                    1401479,
+                    1401480,
+                    1401481,
+                    1401482,
+                    1401483,
+                    1401484,
+                    1401485,
+                    1401486,
+                    1401487,
+                    1401488,
+                    1401489,
+                    1401490,
+                    1401491,
+                    1401492,
+                    1401493,
+                    1401494,
+                    1401495,
+                    1401496,
+                    1401497,
+                    1401498,
+                    1401499,
+                    1401500,
+                    1401511,
+                    1401513,
+                    1401515,
+                    1401516,
+                    1401517,
+                    1401519,
+                    1401520,
+                    1401521,
+                    1401526,
+                    1401527,
+                    1401528,
+                    1401529,
+                    1401530,
+                    1401531,
+                    1401532,
+                    1401534,
+                    1401538,
+                    1401540,
+                    1401541,
+                    1401542,
+                    1401543,
+                    1401544,
+                    1401545,
+                    1401546,
+                    1401547,
+                    1401548,
+                    1401549,
+                    1401551,
+                    1401554,
+                    1401555,
+                    1401556,
+                    1401610,
+                    1401611,
+                    1401613,
+                    1401615,
+                    1401616,
+                    1401617,
+                    1401618,
+                    1401619,
+                    1401620,
+                    1401621,
+                    1401622,
+                    1401623,
+                    1401624,
+                    1401625,
+                    1401628,
+                    1401629,
+                    1401811,
+                    1401813,
+                    1401814,
+                    1401815,
+                    1401816,
+                    1401817,
+                    1401820,
+                    1401822,
+                    1401823,
+                    1401824,
+                    1401826,
+                    1401827,
+                    1401828,
+                    1401829,
+                    1401832,
+                    1401833,
+                    1401835,
+                    1401836,
+                    1401837,
+                    1401838,
+                    1401839,
+                    1401840,
+                    1401841,
+                    1401842,
+                    1401843,
+                    1401844,
+                    1401845,
+                    1401846,
 
-    -- ==============================================================================
-    -- 3. TRANG PHỤC (OUTFITS), X-SUIT & PHỤ KIỆN
-    -- ==============================================================================
-    -- [ X-SUIT ]
-    1407895, -- X-Suit Quạ Huyết (7 Sao)
-    1407856, -- X-Suit Phượng Hoàng (7 Sao)
-    1405628, -- X-Suit Pharaoh Vàng (6 Sao)
-    1406469, -- X-Suit Pharaoh Vàng (7 Sao)
-    1405870, -- X-Suit Quạ Huyết (6 Sao)
-    1407140, -- X-Suit Poseidon (7 Sao)
-    1407142, -- X-Suit Silvanus (7 Sao)
-    1407141, -- X-Suit Bão Tuyết (7 Sao)
-    1407550, -- X-Suit Ánh Sáng Cầu Vồng (7 Sao)
-    1406638, -- X-Suit Hề Bí Ẩn (6 Sao) [Đen]
-    1406641, -- X-Suit Hề Bí Ẩn (6 Sao) [Trắng]
-    1406872, -- X-Suit Chúa Tể Âm Ty (7 Sao)
-    1406971, -- X-Suit Marmoris (7 Sao)
-    1407103, -- X-Suit Fiore (7 Sao)
-    1407219, -- X-Suit Ignis (7 Sao)
-    1407366, -- X-Suit Galadria (7 Sao)
-    1407512, -- X-Suit Anukhra (7 Sao)
-    1407625, -- X-Suit Dravion (7 Sao) [Nam]
-    1407667, -- X-Suit Dravion (7 Sao) [Nữ]
+                    4151001,
+                    4151002,
+                    4151003,
+                    4151004,
+                    4151006,
+                    4151010,
+                    4151012,
+                    4151013,
+                    4151014,
+                    4151015,
+                    4151017,
+                    4151018,
+                    4151019,
+                    4151020,
+                    4151021,
+                    4151022,
+                    4151023,
+                    4151024,
+                    4151025,
+                    4151026,
+                    4151027,
+                    4151028,
+                    4151029,
+                    4151030,
+                    4151031,
+                    4151032,
+                    4151034,
+                    4151035,
+                    4151036,
+                    4151037,
+                    4151038,
+                    4151040,
+                    4151041,
+                    4151042,
+                    4151043,
+                    4151044,
+                    4151045,
+                    4151046,
+                    4151056,
+                    4151057,
+                    4151058,
+                    4151059,
+                    4151060,
+                    4151061,
+                    4151062,
+                    4151063,
+                    4151064,
+                    4151065,
+                    4151066,
+                    4151067,
+                    4151068,
+                    4151069,
+                    4151070,
+                    4151071,
+                    4151072,
+                    4151073,
+                    4151074,
+                    4151075,
+                    4151076,
+                    4151077,
+                    4151078,
+                    4151079,
+                    4151080,
+                    4151083,
+                    4151084,
+                    4151085,
+                    4151086,
+                    4151087,
+                    4151089,
+                    4151090,
+                    4151091,
+                    4151092,
+                    4151093,
+                    4151094,
+                    4151095,
+                    4151096,
+                    4151097,
+                    4151098,
+                    4151099,
+                    4151103,
+                    4151104,
+                    4151105,
+                    4151106,
+                    4151107,
+                    4151108,
+                    4151109,
+                    4151110,
+                    4151111,
+                    4151112,
+                    4151113,
+                    4151114,
+                    4151115,
+                    4151117,
+                    4151118,
+                    4151119,
+                    4151120,
+                    4151121,
+                    4151122,
+                    4151123,
+                    4151124,
+                    4151125,
+                    4151126,
+                    4151127,
+                    4151128,
+                    4151129,
+                    4151130,
+                    4151131,
+                    4151132,
+                    4151133,
+                    4151134,
+                    4151135,
+                    4151138,
+                    4151139,
+                    4151140,
+                    4151141,
+                    4151142,
+                    4151143,
+                    4152031,
+                    4152035,
+                    4152036,
+                    4152037,
+                    4152038,
+                    4152039,
+                    4152041,
+                    4152042,
+                    4152043,
+                    4152044,
+                    4152045,
+                    4152046,
+                    4152058,
+                    4152059,
+                    4152060,
+                    4152061,
+                    4152063,
+                    4152066,
+                    4152067,
+                    4152068,
+                    4152069,
+                    4152070,
+                    4152076,
+                    4152077,
+                    4152078,
+                    4152079,
+                    4152080,
+                    4152092,
+                    4152093,
+                    4152094,
+                    4152095,
+                    4152096,
+                    4152097,
+                    4152098,
+                    4152099,
+                    4152116,
 
-    -- [ OUTFITS ]
-    1407870, -- Bộ Nữ Thần Không Gian
-    1407871, -- Bộ Thám Tử Đa Vũ Trụ
-    1407812, -- Bộ Vệ Binh Hoang Dã
-    1407758, -- Bộ Tiên Nữ Mùa Đông
-    1407286, -- Bộ Mèo Cyber Tinh Nghịch
-    1407329, -- Bộ Ánh Sáng Tĩnh Lặng
-    1407391, -- Bộ Nữ Bá Tước Ma Cà Rồng
-    1407392, -- Bộ Kẻ Phá Hoại Man Rợ
-    1407387, -- Bộ Tử Thần Tận Thế
-    1407440, -- Bộ Kẻ Chinh Phục Bắc Cực
-    1406985, -- Bộ Người Tình Bãi Biển
-    1407470, -- Bộ Thiên Thần Nổi Loạn
-    1407471, -- Bộ Cực Quang Nanh Ngọc
-    1407522, -- Bộ Hậu Duệ Tiên Cát
-    1407330, -- Bộ Đô Đốc Bóng Ma
-    1407523, -- Bộ Uy Quyền Tà Ác
-    1407558, -- Bộ Thái Dương Thăng Hoa
-    1407559, -- Bộ Ánh Sáng Nguyệt Cung
-    1407572, -- Bộ Huyết Dạ Hoàng Hôn
-    1407682, -- Bộ Kén Ẩn Sĩ
-    1407695, -- Bộ Lễ Tình Nhân Rùng Rợn
-    1407696, -- Bộ Lăng Kính Thăng Hoa
-    1407632, -- Bộ Hắc Dạ Tà Ác
-    1407573, -- Bộ Bóng Ma Điện Tử
-    1406398, -- Bộ Bóng Ma Rực Lửa
-    1406399, -- Bộ Kỵ Binh Oai Vệ
-    1406482, -- Bộ Chúa Tể Gai Góc
-    1406483, -- Bộ Tinh Vân Sấm Sét
-    1406555, -- Bộ Khuôn Mặt Địa Ngục
-    1406573, -- Bộ Thiên Nga Bóng Ma
-    1406574, -- Bộ Quan Tòa Vũ Trụ
-    1406656, -- Bộ Trưa Đẫm Máu
-    1406657, -- Bộ Đô Đốc Biển Sao
-    1406742, -- Bộ Đạo Sư Bạc
-    1406744, -- Bộ Hiệp Sĩ Thái Dương
-    1406789, -- Bộ Bóng Ma Địa Ngục
-    1406823, -- Bộ Giọt Nguyệt Bất Diệt
-    1406824, -- Bộ Kẻ Thù Nhuốm Máu
-    1406897, -- Bộ Ác Mộng Đỏ Thẫm
-    1407277, -- Trang Phục Hỏa Thần Cổ Ngữ
-    1406891, -- Trang Phục Linh Hồn Xác Ướp
-    1405623, -- Bộ Xác Ướp Vàng
-    1400687, -- Bộ Xác Ướp Trắng
-    1407618, -- Bộ Thực Hồn Bắc Cực (Polar Spectrophage)
+                    1407895,
+                    1407856,
+                    1405628,
+                    1406469,
+                    1405870,
+                    1407140,
+                    1407142,
+                    1407141,
+                    1407550,
+                    1406638,
+                    1406641,
+                    1406872,
+                    1406971,
+                    1407103,
+                    1407219,
+                    1407366,
+                    1407512,
+                    1407625,
+                    1407667,
 
-    -- [ Dragon Ball Super Collab ]
-    1406937, -- Trang Phục Nhân Vật Super Saiyan Son Goku
-    1406938, -- Trang Phục Nhân Vật Frieza
-    1406939, -- Trang Phục Nhân Vật Son Goku
-    1406947, -- Trang Phục Nhân Vật Vegeta
-    1406948, -- Trang Phục Nhân Vật Super Saiyan Vegeta
-    1406950, -- Trang Phục Beerus
-    1406951, -- Trang Phục Ma Bư
-    1406952, -- Trang Phục Quy Lão Kame
-    1406953, -- Trang Phục Nhân Vật Gohan Siêu Cấp
-    1406954, -- Trang Phục Nhân Vật Piccolo
-    1407264, -- Trang Phục Nhân Vật Vegito
-    1407265, -- Trang Phục Nhân Vật Vegito Siêu Saiyan
-    1407266, -- Trang Phục Nhân Vật Vegito Siêu Saiyan Xanh
-    1407267, -- Trang Phục Nhân Vật Son Goku Siêu Saiyan Xanh
-    1407268, -- Trang Phục Nhân Vật Son Goku Siêu Saiyan Xanh (Bị Thương)
-    1407269, -- Trang Phục Nhân Vật Vegeta Super Saiyan Xanh
-    1407270, -- Trang Phục Nhân Vật Vegeta Siêu Saiyan Xanh (Bị Thương)
-    1407271, -- Trang Phục Nhân Vật Bulma
+                    1407870,
+                    1407871,
+                    1407812,
+                    1407758,
+                    1407286,
+                    1407329,
+                    1407391,
+                    1407392,
+                    1407387,
+                    1407440,
+                    1406985,
+                    1407470,
+                    1407471,
+                    1407522,
+                    1407330,
+                    1407523,
+                    1407558,
+                    1407559,
+                    1407572,
+                    1407682,
+                    1407695,
+                    1407696,
+                    1407632,
+                    1407573,
+                    1406398,
+                    1406399,
+                    1406482,
+                    1406483,
+                    1406555,
+                    1406573,
+                    1406574,
+                    1406656,
+                    1406657,
+                    1406742,
+                    1406744,
+                    1406789,
+                    1406823,
+                    1406824,
+                    1406897,
+                    1407277,
+                    1406891,
+                    1405623,
+                    1400687,
+                    1407618,
 
-    -- [ Evangelion Collab ]
-    1406385, -- Plugsuit Evangelion Shinji
-    1406386, -- Plugsuit Evangelion Rei
-    1406387, -- Plugsuit Evangelion Asuka
-    1406388, -- Plugsuit Evangelion Mari
-    1406389, -- Plugsuit Evangelion Kaworu
+                    1406937,
+                    1406938,
+                    1406939,
+                    1406947,
+                    1406948,
+                    1406950,
+                    1406951,
+                    1406952,
+                    1406953,
+                    1406954,
+                    1407264,
+                    1407265,
+                    1407266,
+                    1407267,
+                    1407268,
+                    1407269,
+                    1407270,
+                    1407271,
 
-    -- [ Attack on Titan Collab ]
-    1407563, -- Trang Phục Nhân Vật Eren Jaeger
-    1407565, -- Trang Phục Nhân Vật Mikasa Ackermann
-    1407566, -- Trang Phục Nhân Vật Armin Arlelt
-    1407567, -- Trang Phục Titan Khổng Lồ (Armin)
-    1407568, -- Trang Phục Nhân Vật Levi
-    1407569, -- Trang Phục Titan Bọc Thép
+                    1406385,
+                    1406386,
+                    1406387,
+                    1406388,
+                    1406389,
 
-    -- [ Kaiju No. 8 Collab ]
-    1407672, -- Trang Phục Nhân Vật Kafka Hibino
-    1407673, -- Trang Phục Kaiju No. 8
-    1407674, -- Trang Phục Nhân Vật Kikoru Shinomiya
-    1407675, -- Trang Phục Kaiju No. 9
-    1407676, -- Trang Phục Kaiju No. 10
-    1407677, -- Trang Phục Nhân Vật Mina Ashiro
-    1407678, -- Trang Phục Nhân Vật Reno Ichikawa
-    1407679, -- Trang Phục Nhân Vật Soshiro Hoshina
+                    1407563,
+                    1407565,
+                    1407566,
+                    1407567,
+                    1407568,
+                    1407569,
 
-    -- [ BlackPink & Kpop Collabs ]
-    1406132, -- Trang phục DDU-DU DDU-DU ROSÉ
-    1406133, -- Trang phục DDU-DU DDU-DU JENNIE
-    1406134, -- Trang phục DDU-DU DDU-DU JISOO
-    1406135, -- Trang phục DDU-DU DDU-DU LISA
-    1406161, -- Trang phục How You Like That ROSÉ
-    1406162, -- Trang phục How You Like That JENNIE
-    1406163, -- Trang phục How You Like That JISOO 
-    1406164, -- Trang phục How You Like That LISA
-    1406178, -- Trang phục Lovesick Girls ROSÉ
-    1406179, -- Trang phục Lovesick Girls JENNIE
-    1406180, -- Trang phục Lovesick Girls JISOO
-    1406181, -- Trang phục Lovesick Girls LISA
-    1407346, -- PUBGM X NewJeans MINJI Set
-    1407347, -- PUBGM X NewJeans HANNI Set
-    1407348, -- PUBGM X NewJeans HAERIN Set
-    1407349, -- PUBGM X NewJeans DANIELLE Set
-    1407350, -- PUBGM X NewJeans HYEIN Set
-    1407745, -- Trang Phục RAMI (Babymonster)
-    1407746, -- Trang Phục ASA (Babymonster)
-    1407747, -- Trang Phục AHYEON (Babymonster)
-    1407748, -- Trang Phục RORA (Babymonster)
-    1407749, -- Trang Phục CHIQUITA (Babymonster)
-    1407750, -- Trang Phục PHARITA (Babymonster)
-    1407751, -- Trang Phục RUKA (Babymonster)
-    1407826, -- Trang Phục PUBG MOBILE × aespa KARINA
-    1407827, -- Trang Phục PUBG MOBILE × aespa GISELLE
-    1407828, -- Trang Phục PUBG MOBILE × aespa WINTER
-    1407829, -- Trang Phục PUBG MOBILE × aespa NINGNING
-    1407687, -- Trang Phục G-DRAGON PEACEMINUSONE
-    1407688, -- Trang Phục Sân Khấu của G-DRAGON
+                    1407672,
+                    1407673,
+                    1407674,
+                    1407675,
+                    1407676,
+                    1407677,
+                    1407678,
+                    1407679,
 
-    -- [ CÁC COLLAB NỔI BẬT KHÁC (Messi, Lý Tiểu Long, SPYxFAMILY...) ]
-    1406648, -- Trang Phục Biểu Tượng Bóng Đá Messi
-    1406649, -- Trang Phục Huyền Thoại Siêu Sao Messi
-    1406728, -- Trang Phục Kung Fu Lý Tiểu Long
-    1406729, -- Trang Phục Chuyên Gia Cận Chiến Lý Tiểu Long
-    1406730, -- Trang Phục Rồng Gầm Lý Tiểu Long
-    1406731, -- Trang Phục Võ Sĩ Lý Tiểu Long
-    1407206, -- SPY×FAMILY Trang Phục Hoàng Hôn
-    1407401, -- C.C. Set
-    1407402, -- Kallen Kozuki Set
-    1407404, -- Suzaku Kururugi Set
-    1407405, -- ZERO Set
-    1407408, -- Emperor Lelouch Set
-    1407769, -- Okarun(transformed) Set
-    1407770, -- Okarun Set
-    1407771, -- Momo Set
-    1407772, -- Jiji(transformed) Set
-    1407773, -- Aira Set
-    1407794, -- Trang Phục Nhân Vật John Shelby
-    1407795, -- Trang Phục Nhân Vật Arthur Shelby
-    1407796, -- Trang phục Thomas Shelby
-    1407798, -- Trang Phục Nhân Vật Iori Yagami
-    1407800, -- Trang Phục Nhân Vật Mai Shiranui
-    1407801, -- Trang Phục Nhân Vật Nakoruru
-    1407846, -- Trang Phục Nhân Vật Kimono Ryomen Sukuna
-    1407848, -- Trang Phục Nhân Vật Suguru Geto
-    1407901, -- Trang Phục Nhân Vật Isagi Yoichi
-    1407902, -- Trang Phục Nhân Vật Bachira Meguru
+                    1406132,
+                    1406133,
+                    1406134,
+                    1406135,
+                    1406161,
+                    1406162,
+                    1406163,
+                    1406164,
+                    1406178,
+                    1406179,
+                    1406180,
+                    1406181,
+                    1407346,
+                    1407347,
+                    1407348,
+                    1407349,
+                    1407350,
+                    1407745,
+                    1407746,
+                    1407747,
+                    1407748,
+                    1407749,
+                    1407750,
+                    1407751,
+                    1407826,
+                    1407827,
+                    1407828,
+                    1407829,
+                    1407687,
+                    1407688,
 
-    -- [ Set Đồ Đỏ Tự Nhiên & Siêu VIP của Game ]
-    1405160, -- Huyền Thoại Godzilla
-    1405161, -- Siêu Thú Ghidorah
-    1405186, -- Bộ Đồ Godzilla
-    1405662, -- Trang phục Giáp Samurai
-    1405663, -- Trang phục Sát Thủ Bóng Đêm
-    1406020, -- Trang phục Quái Thú
-    1406398, -- Trang phục Hỏa Diệm Ma Giáp
-    1406399, -- Trang phục Kỵ Binh Thần Giáp
-    1406456, -- Trang Phục Anh Hùng Truyền Thuyết
-    1406568, -- Trang Phục Nữ Hoàng Bóng Đêm
-    1406569, -- Trang Phục Minh Vương Hành Quyết
-    1406732, -- Trang Phục Nữ Đế Hoàng Kim
-    1406733, -- Trang Phục Hoàng Đế Hoàng Kim
-    1406764, -- Trang Phục Thiếu Nữ Đỏ Rực
+                    1406648,
+                    1406649,
+                    1406728,
+                    1406729,
+                    1406730,
+                    1406731,
+                    1407206,
+                    1407401,
+                    1407402,
+                    1407404,
+                    1407405,
+                    1407408,
+                    1407769,
+                    1407770,
+                    1407771,
+                    1407772,
+                    1407773,
+                    1407794,
+                    1407795,
+                    1407796,
+                    1407798,
+                    1407800,
+                    1407801,
+                    1407846,
+                    1407848,
+                    1407901,
+                    1407902,
 
-    -- ==============================================================================
-    -- 4. ÁO, QUẦN, GIÀY ĐẸP & TDM (PHONG CÁCH CỰC CHẤT)
-    -- ==============================================================================
-    -- [ BAPE & ALAN WALKER ]
-    1400569, -- BAPE MIX CAMO HOODIE
-    1400650, -- BAPE MIX CAMO SHORTS
-    1400651, -- BAPE STA MID
-    1404000, -- BAPE City Camo Hoodie
-    1404002, -- BAPE City Camo Pants
-    1404003, -- BAPE Sta Mid
-    1404048, -- Áo BAPE X PUBGM CAMO
-    1404049, -- Áo Hoodie cá mập BAPE X PUBGM CAMO
-    1404050, -- Quần BAPE X PUBGM CAMO
-    1404051, -- Giày BAPE X PUBGM CAMO
-    1404016, -- Alan Walker T-shirt
-    1404017, -- Alan Walker Hoodie
-    1404042, -- Trang phục Alan Walker
-    1404043, -- Áo Alan Walker
-    1404044, -- Quần Alan Walker
-    1404045, -- Giày Alan Walker
-    1404340, -- Trang phục Alan Walker 2021
-    1403038, -- Alan Walker Mask
-    1403064, -- Khẩu trang Alan Walker
+                    1405160,
+                    1405161,
+                    1405186,
+                    1405662,
+                    1405663,
+                    1406020,
+                    1406398,
+                    1406399,
+                    1406456,
+                    1406568,
+                    1406569,
+                    1406732,
+                    1406733,
+                    1406764,
 
-    -- [ Đồ TDM Phổ Biến (Khăn bịt mặt, Áo Lính, Áo Khoác Đen...) ]
-    402001, -- Khăn rằn sinh tồn
-    402037, -- Khăn quàng cao bồi
-    402043, -- Khăn quàng PUBG (Đỏ-Đen)
-    402045, -- Khăn quàng PUBG (Chiến thuật)
-    1400158, -- Mặt Nạ Hockey
-    1402005, -- Mysterious Leather Mask
-    1403100, -- Mặt nạ người leo núi
-    403010, -- Áo Ba Lỗ Bẩn (Trắng)
-    403028, -- Áo Trench coat (Màu đen)
-    403181, -- Áo lính sa mạc
-    403182, -- Áo Hoodie săn mồi (Đen)
-    403183, -- Áo Hoodie biệt kích (Trắng)
-    403192, -- Áo khoác bomber
-    404006, -- Quần Jeans (Nâu)
-    404008, -- Quần lính (Ka-ki)
-    404013, -- Quần lính (Rằn ri)
-    404015, -- Quần Jeans Bó (Màu Lam)
-    404026, -- Quần túi hộp (Màu be)
-    404028, -- Quần túi hộp (Màu đen)
-    404084, -- Quần thể thao ngắn (Đen)
-    404100, -- Quần người ẩn nấp (Đen)
-    405001, -- Giày đế mềm (Màu trắng)
-    405002, -- Giày thể thao cổ cao
-    405019, -- Giày lính chim ưng (Đen)
-    405044, -- Giày đế mềm (Đen)
-    1400013, -- Quần Jeans Mỹ
+                    1400569,
+                    1400563,
+                    1400650,
+                    1400651,
+                    1404000,
+                    1404002,
+                    1404003,
+                    1404048,
+                    1404049,
+                    1404050,
+                    1404051,
+                    1404016,
+                    1404017,
+                    1404042,
+                    1404043,
+                    1404044,
+                    1404045,
+                    1404340,
+                    1403038,
+                    1403064,
 
-    -- [ CÁC ÁO LẺ VIP (Collab, Siêu Xe) ]
-    1404142, -- Áo thun THE WALKING DEAD (Trắng)
-    1404143, -- Áo thun THE WALKING DEAD (Đen)
-    1404218, -- Áo Hoodie COVERNAT (Trắng)
-    1404219, -- Áo Hoodie COVERNAT (Đen)
-    1404326, -- Áo thun Xiaomi
-    1404327, -- Áo thun OnePlus
-    1404405, -- Áo Đấu Hợp Tác Messi × PUBG MOBILE
-    1404406, -- Áo Thun Lý Tiểu Long
-    1404411, -- Hoodie Ducati
-    1404412, -- Giày Ducati Corse City C2
-    1404413, -- Quần Ducati Sport C2
-    1404414, -- Áo Khoác Ducati Speed Evo C2
-    1404426, -- Áo PMGC 2023
-    1404427, -- Quần Người Chinh Phục Pagani
-    1404428, -- Giày Người Chinh Phục Pagani
-    1404508, -- Áo Hoodie Mr.Beast
-    1400324, -- áo b
-    1400325, -- áo a
-    452001, 452002, 452003, -- Găng Tay (Gloves)
-    
-        -- [ HÀNH ĐỘNG ]
-    12201301, -- Hành động Sát thủ Gothic
-    12216101, -- Hành động Võ sĩ Huyết Ưng
-    12212201, -- Hành động Sát thủ Cực Ám
-    12219207, -- Hành động Đại tướng Thiên Ngưu
-    12209001, -- Hành động Võ sĩ (Samurai)
-    12219561, -- Hành động Áo choàng Đỏ thẫm
-    12210001, -- Hành động Cái chạm của Tử thần
-    12219022, -- Hành động Thiết vệ Gai góc
-    12208801, -- Hành động Dũng sĩ Bán thần
-    12210801, -- Hành động Thợ săn Vỏ bạc
-    12200701, -- Hành động Du hành Không thời gian
-    12219242, -- Hành động Dạo bước Bầu trời
-    12206001, -- Hành động Hoa linh Đồng xanh
-    12205401, -- Hành động Vua của muôn thú
-    12205201, -- Hành động Trái tim Cự thú
-    12212601, -- Hành động Sát lục Thần bí
-    12205601, -- Hành động Linh hồn Cự thú
-    12219208, -- Hành động Hầu vương Cyber
-    12212001, -- Hành động Võ thánh
-    12206801, -- Hành động Hải long Thần bí
-    12209801, -- Hành động Ngự linh sư
-    12211401, -- Hành động Nữ phù thủy Băng tuyết
-    12207001, -- Hành động Du hành Biển sao
-    12211801, -- Hành động Chúa tể Trật tự
-    12207901, -- Hành động Hải vương Quyến rũ
-    12203401, -- Hành động Kỷ niệm Ảo ảnh
-    12204001, -- Hành động Chú hề (Ngày Cá tháng Tư)
-    12201801, -- Hành động Người bảo vệ Vùng tuyết
-    12215601, -- Hành động Siêu nhân Hằng tinh
-    12215532, -- Hành động Lãnh chúa Ngọn lửa
-    12213201, -- Hành động Kế hoạch Ngày mai
-    12215529, -- Hành động Kỵ sĩ Đua xe
-    12219053, -- Hành động Nữ hoàng Trân bảo
-    12204601, -- Hành động Thiên hạ Bố võ
-    12215701, -- Hành động Hành tinh Vượn người
-    12219003, -- Hành động Bóng tối Thần linh
-    12219004, -- Hành động Ngân hồn Rực lửa
-    12219009, -- Hành động Mê hoặc Rực lửa
-    12219216, -- Hành động Tế tư Héo úa
-    
-    
-    -- tóc mặt tùm lum
-    1404198, 1410085, 1404366, 1403137, 1410480, 1403028, 1400158, 40605011, 1404323, 1406001, 1403002,
+                    402001,
+                    402037,
+                    402043,
+                    402045,
+                    1400158,
+                    1402005,
+                    1403100,
+                    403010,
+                    403028,
+                    403181,
+                    403182,
+                    403183,
+                    403192,
+                    404006,
+                    404008,
+                    404013,
+                    404015,
+                    404026,
+                    404028,
+                    404084,
+                    404100,
+                    405001,
+                    405002,
+                    405019,
+                    405044,
+                    1400013,
 
--- ==============================================================================
-    -- MŨ GIÁP VIP (CHỈ LẤY CẤP 1 - GỌN GÀNG, DỄ ẨN NẤP)
-    -- ==============================================================================
-    1502001183, -- Godzilla Helmet (Lv. 1)
-    1502001194, -- Mũ MECHAGODZILLA (Cấp 1)
-    1502001093, -- Mũ Thẩm Phán Anubis (Cấp 1) - Pharaoh
-    1502001305, -- Mũ Giáp Siêu Nhân Thép (Cấp 1)
-    1502001320, -- Mũ Giáp Biểu Tượng Bóng Đá Messi (Cấp 1)
-    1502001105, -- Mũ Tàng Hình (Cấp 1)
-    1502001364, -- Mũ Giáp PMGC 2023 (Cấp 1)
-    1502001373, -- Mũ Giáp LINE FRIENDS BROWN (Cấp 1)
-    1502001402, -- APEACH Helmet (LV.1)
-    1502001403, -- Bellygom Helmet (LV.1)
-    1502001427, -- Opanchu Helmet (Lv.1)
-    1502001443, -- Mũ Giáp Sóng Âm Cuồng Loạn (Cấp 1)
-    1502001450, -- Mũ Giáp Cún Tinh Nghịch (Cấp 1)
-    1502001471, -- Turbo Granny (Beckoning cat) Helmet (Lv. 1)
-    1502001480, -- Mũ Giáp PUBG MOBILE × aespa (Cấp 1)
-    1502001490, -- Nakiri Ayame Helmet (Lv.1)
-    1502001495, -- Mũ BLUE LOCK (Cấp 1)
-    1502001001, -- Mũ pizza nóng (Cấp 1)
-    1502001004, -- Mũ Cyberpunk (Tím) (Cấp 1)
-    1502001005, -- Mũ hộp sọ (Cấp 1)
-    1502001046, -- Mũ Samurai - danh dự (Cấp 1)
-    1502001058, -- Mũ bảo hiểm Monarch (Cấp 1)
-    1502001064, -- Mũ bảo hiểm Thiên Sứ (Cấp 1)
-    1502001073, -- Mũ Vệ Binh Robot (Cấp 1)
-    1502001078, -- Mũ Ninja Sát Thủ (Cấp 1)
-    1502001086, -- Mũ Chuột Tinh Nghịch (Cấp 1)
-    1502001099, -- Mũ Corgi (Cấp 1)
-    1502001115, -- Mũ Bọ Rùa (Cấp 1)
-    1502001133, -- Mũ Bí Ngô Kinh Dị (Cấp 1)
-    1502001145, -- Mũ Chú Lính Chì (Cấp 1)
-    1502001154, -- Mũ Giáp Đại Bàng Tỏa Sáng (Cấp 1)
-    1502001175, -- Mũ Vịt Vàng B.Duck (Cấp 1)
-    1502001230, -- Mũ Rồng Công Nghệ (Cấp 1)
-    1502001248, -- Mũ Người Mở Đường (Cấp 1)
-    1502001264, -- Mũ Ét Ô Ét (Cấp 1)
-    1502001276, -- Mũ Vũ Công Bí Ẩn (Cấp 1)
-    1502001294, -- Mũ Giáp Ma Pháp Sư (Cấp 1)
-    1502001301, -- Mũ Giáp Archon Lừng Lẫy (Cấp 1)
-    1502001357, -- Mũ Giáp Son Goku (Cấp 1)
-    1502001381, -- Mũ Giáp Hỏa Linh Chí Tôn (Cấp 1)
-    1502001416, -- Mũ Giáp PMGC 2024 (Cấp 1)
-    1502001453, -- 2025 Esports Helmet (Lv. 1)
+                    1404142,
+                    1404143,
+                    1404218,
+                    1404219,
+                    1404326,
+                    1404327,
+                    1404405,
+                    1404406,
+                    1404411,
+                    1404412,
+                    1404413,
+                    1404414,
+                    1404426,
+                    1404427,
+                    1404428,
+                    1404508,
+                    1400324,
+                    1400325,
+                    452001,
+                    452002,
+                    452003,
 
-    -- ==============================================================================
-    -- BA LÔ VIP (CHỈ LẤY CẤP 1 - GỌN GÀNG, DỄ ẨN NẤP)
-    -- ==============================================================================
-    1501001174, -- Ba lô Pharaoh (Cấp 1)
-    1501001220, -- Ba lô Huyết Nha (Cấp 1)
-    1501001265, -- Ba lô Poseidon (Cấp 1)
-    1501001548, -- Balo Thần Thoại Viễn Cổ (Cấp 1)
-    1501001559, -- Balo Thanh Hoa Xà (Cấp 1)
-    1501001567, -- Ba Lô Hỏa Linh Chí Tôn (Cấp 1)
-    1501001577, -- Balo Đôi Cánh Vệ Thần (Cấp 1)
-    1501001607, -- Balo Dơi Bóng Đêm (Cấp 1)
-    1501001061, -- Ba lô Godzilla (Cấp 1)
-    1501001062, -- Ba Lô Siêu Thú Ghidorah (Cấp 1)
-    1501001082, -- Ba lô Genbu (Cấp 1)
-    1501001112, -- Ba lô Pig Ngốc Nghếch (Cấp 1)
-    1501001133, -- Ba lô Joker Khát Máu (Cấp 1)
-    1501001243, -- Ba Lô Vịt Vàng B.Duck (Cấp 1)
-    1501001273, -- Ba lô MECHAGODZILLA (Cấp 1)
-    1501001304, -- Ba lô Ma Vương (Cấp 1)
-    1501001331, -- Ba lô của Jinx (Cấp 1)
-    1501001340, -- Ba Lô Hải Cẩu Tuyết (Cấp 1)
-    1501001376, -- Ba lô Máy Hát Cổ Điển (Cấp 1)
-    1501001400, -- Ba lô Baby Shark (Cấp 1)
-    1501001463, -- Ba Lô BoBoiBoy (Cấp 1)
-    1501001476, -- Ba Lô Biểu Tượng Bóng Đá Messi (Cấp 1)
-    1501001480, -- Ba Lô Mì Indomie (Cấp 1)
-    1501001487, -- Ba Lô Con Mắt Chết Chóc (Cấp 1)
-    1501001521, -- Ba Lô Quy Lão Kame (Cấp 1)
-    1501001539, -- Ba Lô PMGC 2023 (Cấp 1)
-    1501001540, -- Ba Lô Gà Rán KFC (Cấp 1)
-    1501001554, -- Ba Lô LINE FRIENDS SALLY (Cấp 1)
-    1501001587, -- Ba Lô Đại Úy Loạn Thế (Cấp 1)
-    1501001597, -- Bellygom Backpack (LV.1)
-    1501001632, -- Opanchu Backpack (Lv.1)
-    1501001643, -- Frieren&Mimic Backbag (Lv.1)
-    1501001650, -- Ba Lô Titan Khổng Lồ Cấp 1
-    1501001683, -- Ba Lô Balenciaga (Cấp 1)
-    1501001715, -- SAKAMOTO TARO Backpack (Lv.1)
-    1501001720, -- Ba Lô BLUE LOCK (Cấp 1)
-    
-        -- [ BALO, MŨ & DÙ LƯỢN ]
-    1501001024, -- Balo Bá Tước
-    1502002014,
-    1502001439, -- mũ vương miện
-    1502001069, -- mũ cương thi
-    1502001023, -- mũ băng
-    
+                    12201301,
+                    12216101,
+                    12212201,
+                    12219207,
+                    12209001,
+                    12219561,
+                    12210001,
+                    12219022,
+                    12208801,
+                    12210801,
+                    12200701,
+                    12219242,
+                    12206001,
+                    12205401,
+                    12205201,
+                    12212601,
+                    12205601,
+                    12219208,
+                    12212001,
+                    12206801,
+                    12209801,
+                    12211401,
+                    12207001,
+                    12211801,
+                    12207901,
+                    12203401,
+                    12204001,
+                    12201801,
+                    12215601,
+                    12215532,
+                    12213201,
+                    12215529,
+                    12219053,
+                    12204601,
+                    12215701,
+                    12219003,
+                    12219004,
+                    12219009,
+                    12219216,
 
-    
-    -- id bổ xung
-    1400092, 1400101, 1400122, --tư lệnh
-    1404191, -- quần bộ hành
-    1405128, 1405129, 140224445, 140224445, -- crew
-    1407961, 1407962, 1407963, 1407964, 1407965, 1407966, 1407967, 1407968, 1407969, 1407970, 1407971, 1502001508, 1502002508, 1502003508, 1411134, 1411133, 1411135, 1403771, 1403770, 1407994, 1407993, 1101006106, 1101006098, 4151145, 1903230, 1903231, 1903232, 1908117, 1908118, 1908119, 19116002, 19116003, 19116004, 1961070, 1961071, 1961072, 1961073, 1408045, 1408038, 1407990,1407922, -- Trang Phục Nữ Thần Ái Tình
+                    1404198,
+                    1410085,
+                    1404366,
+                    1403137,
+                    1410480,
+                    1403028,
+                    1400158,
+                    40605011,
+                    1404323,
+                    1406001,
+                    1403002,
+
+                    1502000183,
+                    1502000194,
+                    1502000093,
+                    1502000305,
+                    1502000320,
+                    1502000105,
+                    1502000364,
+                    1502000373,
+                    1502000402,
+                    1502000403,
+                    1502000427,
+                    1502000443,
+                    1502000450,
+                    1502000471,
+                    1502000480,
+                    1502000490,
+                    1502000495,
+                    1502000001,
+                    1502000004,
+                    1502000005,
+                    1502000046,
+                    1502000058,
+                    1502000064,
+                    1502000073,
+                    1502000078,
+                    1502000086,
+                    1502000099,
+                    1502000115,
+                    1502000133,
+                    1502000145,
+                    1502000154,
+                    1502000175,
+                    1502000230,
+                    1502000248,
+                    1502000264,
+                    1502000276,
+                    1502000294,
+                    1502000301,
+                    1502000357,
+                    1502000381,
+                    1502000416,
+                    1502000453,
+
+                    1501000174,
+                    1501000220,
+                    1501000265,
+                    1501000548,
+                    1501000559,
+                    1501000567,
+                    1501000577,
+                    1501000607,
+                    1501000061,
+                    1501000062,
+                    1501000068,
+                    1501000082,
+                    1501000112,
+                    1501000133,
+                    1501000243,
+                    1501000273,
+                    1501000304,
+                    1501000331,
+                    1501000340,
+                    1501000376,
+                    1501000400,
+                    1501000463,
+                    1501000476,
+                    1501000480,
+                    1501000487,
+                    1501000521,
+                    1501000539,
+                    1501000540,
+                    1501000554,
+                    1501000587,
+                    1501000597,
+                    1501000632,
+                    1501000643,
+                    1501000650,
+                    1501000683,
+                    1501000715,
+                    1501000720,
+
+                    1501000024,
+                    1502000014,
+                    1502000439,
+                    1502000069,
+                    1502000023,
+                    1505000014,
+
+                    1400092,
+                    1400101,
+                    1400122,
+                    1404191,
+                    1405128,
+                    1405129,
+                    140224445,
+                    140224445,
+                    1407961,
+                    1407962,
+                    1407963,
+                    1407964,
+                    1407965,
+                    1407966,
+                    1407967,
+                    1407968,
+                    1407969,
+                    1407970,
+                    1407971,
+                    1502000508,
+                    1411134,
+                    1411133,
+                    1411135,
+                    1403771,
+                    1403770,
+                    1407994,
+                    1407993,
+                    1101006106,
+                    1101006098,
+                    4151145,
+                    1903230,
+                    1903231,
+                    1903232,
+                    1908117,
+                    1908118,
+                    1908119,
+                    19116002,
+                    19116003,
+                    19116004,
+                    1961070,
+                    1961071,
+                    1961072,
+                    1961073,
+                    1407990,
     1903233, -- New
     1903234, -- New
+    1408136,
     1908130,
     1915032,
     1961144,
@@ -12682,33 +12734,6 @@ local ITEMS = {
     1410356, -- Mặt Nạ Ma Vương Huyết Hồn
     40605012, -- Tóc Hai Chùm
     401035, -- Mũ cao bồi (Trắng)
-    1502000534, -- Miravix Helmet
-    1501000771, -- Miravix Backpack
-    1105001088, -- Miravix - M249 (Lv. 7)
-    615004129, -- Miravix Molotov Cocktail
-    612004249, -- Miravix Grenade
-    1408150, -- Prism Miravix X-Suit (7-Star)
-    1408143, -- Cascade Miravix X-Suit (7-Star)
-    1408136, -- Aether Miravix X-Suit (7-Star)
-    1105001078,
-    418004031,
-    417004031,
-    1911008,
-    1521265,
-    1404153,
-    1404152,
-    1404151,
-    1403146,
-    1402329,
-    1501003690,
-    1501003668,
-    1501003640,
-    1501002690,
-    1501002668,
-    1501002640,
-    1501001668,
-    1501000690,
-    1501000640,
 }
 
 _G.INS_BASE = 2000000000
@@ -14753,7 +14778,7 @@ local function GetOutfitConfigPaths(fileName)
     return paths
 end
 
-local CONFIG_PATHS = GetOutfitConfigPaths("MOHSINXFILES.json")
+local CONFIG_PATHS = GetOutfitConfigPaths("OFFICAL_KASHMIRY_outfit.json")
 
 local PERSIST_SLOTS = {
     { "outfit", "outfitRes", "outfitIns", "AddOutfitLastLobbyOutfitRes" },
@@ -21990,7 +22015,65 @@ end)
 -- ==============================================================================
 -- ================= END FAKE FRIEND INJECTOR ====================================
 -- ==============================================================================
+-- https://t.me/CRACK_M5
+local function installBackpackSkinHook()
+    if _G.BackpackSkinHooked then return true end
+    local ok, WIIB = pcall(require, "GameLua.Mod.BaseMod.Client.Backpack.WeaponInfoItemBase")
+    if not ok or not WIIB or not WIIB.__inner_impl then return false end
 
+    local old_UpdateWeaponAppearanceInfo = WIIB.__inner_impl.UpdateWeaponAppearanceInfo
+    if not old_UpdateWeaponAppearanceInfo then return false end
+
+    WIIB.__inner_impl.UpdateWeaponAppearanceInfo = function(self, TypeSpecificID, BattleData, DragOrigin)
+        local ItemData
+        pcall(function() ItemData = originalGetTableData("Item", TypeSpecificID) end)
+        if not ItemData then
+            return old_UpdateWeaponAppearanceInfo(self, TypeSpecificID, BattleData, DragOrigin)
+        end
+
+        local skin_id = 0
+        pcall(function() skin_id = tonumber(F.get_skin_id(TypeSpecificID, TypeSpecificID)) or 0 end)
+
+        -- TELEGRAM @D_E_V_BLACK - @mm_a7h
+        if skin_id <= 0 or skin_id == TypeSpecificID then
+            self.__last_skin_applied = nil
+            return old_UpdateWeaponAppearanceInfo(self, TypeSpecificID, BattleData, DragOrigin)
+        end
+
+        if self.__last_skin_applied == skin_id then
+            return
+        end
+        self.__last_skin_applied = skin_id
+
+        old_UpdateWeaponAppearanceInfo(self, skin_id, BattleData, DragOrigin)
+
+        pcall(function()
+            self.TypeSpecificIDTemp = TypeSpecificID
+            self.ItemID = TypeSpecificID
+
+            if self.UIRoot then
+                self.UIRoot.ItemID = TypeSpecificID
+                if self.UIRoot.TextBlock_WeaponName and ItemData.ItemName then
+                    self.UIRoot.TextBlock_WeaponName:SetText(ItemData.ItemName)
+                end
+            end
+
+            if self.UpdateBullet then
+                self:UpdateBullet()
+            end
+
+            if self.UpdateWeaponAttachment then
+                self:UpdateWeaponAttachment()
+            end
+        end)
+    end
+
+    _G.BackpackSkinHooked = true
+    return true
+end
+
+installWithRetry("BackpackSkin", installBackpackSkinHook)
+-- ==============================================================================
 -- ============================================================
 -- AUTO FEEDBACK SYSTEM (Telegram) - ALL RANKS SUPPORTED
 -- ============================================================
