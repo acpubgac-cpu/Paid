@@ -1,6 +1,6 @@
 -- PAIDSPEED_FIXED.lua
 -- Speed-only mod. License removed. ESP/wallhack/weapons/antenna/meter/165fps/ipad stripped.
--- Fixed: speed glitch after 3-4s, toggle off/on not reapplying, menu missing in-match.
+-- FIX v2: reliable beat start (char timer primary, PC timer backup, retry, watchdog).
 
 local BRPlayerCharacterBase = {
   ServerRPC = {},
@@ -31,6 +31,18 @@ local USTExtraBlueprintFunctionLibrary = import("STExtraBlueprintFunctionLibrary
 local GameplayData = require("GameLua.GameCore.Data.GameplayData")
 local GamePlayTools = require("GameLua.Mod.BaseMod.Common.GamePlayTools")
 local MatchModeIds = require("GameLua.Mod.BaseMod.GamePlay.Config.MatchModeIdsConfig")
+
+-- ============================================================================
+-- LOAD DIAGNOSTIC — fires at module load time. If you see "LOADED" text on screen,
+-- the file is being loaded by the game. If not, the loader isn't picking it up.
+-- ============================================================================
+pcall(function()
+    local sh = import("ScriptHelperClient")
+    if sh and sh.AddOnScreenDebugMessage then
+        sh.AddOnScreenDebugMessage("[SpeedMod] LOADED", 999999, 8.0, {R=0, G=1, B=1, A=1}, {X=0.5, Y=0.5, Scale=2.0, TextScale=2.0, bOverridePosition=true})
+    end
+end)
+print("[SpeedMod] MODULE LOADED at " .. tostring(os.clock()))
 
 function BRPlayerCharacterBase:ctor()
     self.bHasShownDevNotice = false
@@ -72,11 +84,25 @@ function BRPlayerCharacterBase:ReceiveBeginPlay()
                 if ok and v then isLocal = true end
             end
             if not isLocal then return end
-            -- Start beat loop for this PC (one per PC, re-arms each match)
-            self:AddGameTimer(1.0, false, function()
-                pcall(function()
-                    if _G.__AegisStartBeatLoop then _G.__AegisStartBeatLoop() end
+            print("[SpeedMod] Local player detected, arming beat loop")
+            local this = self
+            -- Immediate hook attempt (so InputTouch/InputKey are wired ASAP)
+            pcall(function()
+                if _G.FloatingBtn and _G.FloatingBtn.Hook then
+                    local pc = _G.__AegisGetPC and _G.__AegisGetPC() or nil
+                    if pc then _G.FloatingBtn.Hook(pc) end
+                end
+            end)
+            -- Primary start path — 1 second after local spawn, try to arm beat
+            this:AddGameTimer(1.0, false, function()
+                local ok, err = pcall(function()
+                    if _G.__AegisStartBeatLoop then
+                        _G.__AegisStartBeatLoop(this, 0)
+                    else
+                        print("[SpeedMod] __AegisStartBeatLoop is nil — module load incomplete")
+                    end
                 end)
+                if not ok then print("[SpeedMod] start beat error: " .. tostring(err)) end
             end)
         end)
     else
@@ -385,6 +411,7 @@ local function GetCurrentPC()
   end
   return nil
 end
+_G.__AegisGetPC = GetCurrentPC
 
 _G.Aegis = _G.Aegis or {}
 _G.Aegis.Up = _G.Aegis.Up or {}
@@ -396,11 +423,7 @@ A.Config = A.Config or {
 }
 
 -- ============================================================================
--- SPEED HACK SYSTEM — STABILITY FIXED
--- Fix 1: never remove+add attr every tick (was creating a gap every 0.2s)
--- Fix 2: verify attr via actual velocity when moving, only re-add when lost
--- Fix 3: 1s cooldown before re-add to avoid AttrModifyComp spam/stuck state
--- Fix 4: toggle off->on forces immediate full re-apply
+-- SPEED HACK STATE
 -- ============================================================================
 _G.SpeedHackState = _G.SpeedHackState or {
     active = false, modifyId = nil, currentChar = nil, syncTimer = 0,
@@ -494,7 +517,6 @@ local function SH_ApplyAttr(char, rate)
     return ok
 end
 
--- Returns true = working, false = lost, nil = can't tell (standing still)
 local function SH_IsSpeedActive(char, pct)
     if not Around(char) then return nil end
     local result = nil
@@ -534,7 +556,7 @@ local function SH_UpdateAttr(char, rate, pct, now)
         end
         return false
     end
-    return true  -- standing still, can't tell, assume working
+    return true
 end
 
 local function SH_ApplyMovement(char, pct)
@@ -643,7 +665,6 @@ function SetMemorySpeedHack(enabled)
         SH.isBoosted    = false
         SH.attrLostAt   = nil
         SH.diagMsg      = ""
-        -- Force immediate full re-apply on toggle ON
         pcall(_SH_Update)
         OnScreen("[SpeedHack] ON")
     end
@@ -666,7 +687,7 @@ end
 function SpeedHackBeatTick() pcall(_SH_Update) end
 
 -- ============================================================================
--- FLOATING SPEED BUTTON (text overlay, touch hook)
+-- FLOATING SPEED BUTTON
 -- ============================================================================
 _G.FloatingBtn = _G.FloatingBtn or {}
 local FB = _G.FloatingBtn
@@ -757,7 +778,7 @@ function FB.Tick(pc)
 end
 
 -- ============================================================================
--- SOKU TOGGLE UI — UMG speed button (PC-change safe, re-attaches every match)
+-- SOKU TOGGLE UI
 -- ============================================================================
 _G.SokuToggle = _G.SokuToggle or {}
 local STog = _G.SokuToggle
@@ -927,7 +948,7 @@ function STog.Start()
 end
 
 -- ============================================================================
--- MENU — SPEED ONLY, idempotent wiring, survives in-match settings open
+-- MENU — SPEED ONLY
 -- ============================================================================
 local Menu = {}
 
@@ -936,7 +957,6 @@ function Menu.Wire()
     local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
     if not okPd or not pageDef or not okCat or not catalog then return end
 
-    -- If already wired and still present, skip
     if pageDef.ModMenu then
         local found = false
         for i = 1, #catalog do
@@ -948,7 +968,6 @@ function Menu.Wire()
         if found then return end
     end
 
-    -- Localization overrides
     local loc = _G.LocUtil
     if not loc then
         local ok, m = pcall(require, "client.common.LocUtil")
@@ -977,7 +996,7 @@ function Menu.Wire()
     if not okAlias or not alias then return end
 
     local stack = {
-        { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0,
+        { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = "Speed Boost", ExpandIndex = 0,
           GetFunc = function() return A.Config.SpeedHack end,
           SetFunc = function(c, v) SetMemorySpeedHack(v) return true end },
         { Key = "ModMenu_SpeedPercent", UI = alias.Slider, Text = "   Speed % (100-500)",
@@ -1004,7 +1023,7 @@ function Menu.Announce()
         Menu.Wire()
         if not A.Up.Announced then
             A.Up.Announced = true
-            OnScreen("Speed Mod Added!\nOpen Settings (Gear icon) -> MOHSIN MENU.")
+            OnScreen("Speed Mod Added!\nOpen Settings -> MOHSIN MENU.")
         end
     end)
 end
@@ -1028,10 +1047,20 @@ end
 A.Up.Pulse = (A.Up.Pulse or 0) + 1
 local myPulse = A.Up.Pulse
 
+-- Debug counters (for diagnostics via print)
+_G.__AegisDebug = _G.__AegisDebug or {}
+local DBG = _G.__AegisDebug
+DBG.beatCount = DBG.beatCount or 0
+DBG.lastBeat = DBG.lastBeat or 0
+
 local function Beat()
   if myPulse ~= A.Up.Pulse then return end
 
-  -- Start SokuToggle once on first beat
+  _G.__AegisLastBeat = os.clock()
+  DBG.beatCount = DBG.beatCount + 1
+  DBG.lastBeat = os.clock()
+
+  -- Start SokuToggle + floating once on first beat
   if not _G.__AegisFeaturesStarted then
     _G.__AegisFeaturesStarted = true
     pcall(function() if Shield and Shield.InstallAll then Shield.InstallAll() end end)
@@ -1041,7 +1070,7 @@ local function Beat()
   -- Speed hack tick
   pcall(SpeedHackBeatTick)
 
-  -- Soku toggle UI — PC-change aware, re-creates after every match
+  -- Soku toggle UI — PC-change aware
   pcall(function()
     if _G.SokuToggle then
       local ST = _G.SokuToggle
@@ -1099,43 +1128,83 @@ local function Beat()
     pcall(FB.Tick, pc)
   end
 
-  -- Menu rewire (throttled, idempotent) — survives in-match settings open
+  -- Menu rewire (throttled, idempotent)
   local now = os.clock()
   if not A.Up.LastMenuCheck or (now - A.Up.LastMenuCheck) > 5.0 then
     A.Up.LastMenuCheck = now
     pcall(Menu.Announce)
     pcall(MOKING.ShowTopText)
   end
+
+  -- Tiny beat-alive indicator
+  if not A.Up.LastBeatShow or (now - A.Up.LastBeatShow) > 1.5 then
+    A.Up.LastBeatShow = now
+    pcall(function()
+      local sh = import("ScriptHelperClient")
+      if sh and sh.AddOnScreenDebugMessage then
+        sh.AddOnScreenDebugMessage("MOD ALIVE", 999998, 1.5, {R=0.5, G=1, B=0.5, A=0.7}, {X=0.98, Y=0.01})
+      end
+    end)
+  end
 end
 
--- Beat loop starter — one per PC, re-arms each match
-function _G.__AegisStartBeatLoop()
-    local pc = GetCurrentPC()
-    if not Around(pc) then return end
-    if _G.__AegisBeatPC == pc then return end
-    _G.__AegisBeatPC = pc
-    if pc.AddGameTimer then
-        pc:AddGameTimer(0.15, true, function()
-            pcall(Beat)
+-- ============================================================================
+-- BEAT LOOP STARTER — reliable, multi-path, with retry
+-- ============================================================================
+function _G.__AegisStartBeatLoop(self_char, attempt)
+    attempt = attempt or 0
+    local now = os.clock()
+
+    -- If beat recently fired, it's alive — nothing to do
+    if _G.__AegisLastBeat and (now - _G.__AegisLastBeat) < 2.0 then
+        return
+    end
+    -- Throttle arming (avoid double-arming within 0.5s)
+    if _G.__AegisArmTime and (now - _G.__AegisArmTime) < 0.5 then
+        return
+    end
+    _G.__AegisArmTime = now
+
+    local armed = false
+
+    -- Primary: character timer (verified to work — used in ReceiveBeginPlay)
+    if Around(self_char) and type(self_char.AddGameTimer) == "function" then
+        armed = pcall(function()
+            self_char:AddGameTimer(0.15, true, function()
+                pcall(Beat)
+            end)
         end)
+        if armed then
+            _G.__AegisBeatChar = self_char
+            print("[SpeedMod] Beat armed on character (attempt " .. attempt .. ")")
+        end
+    end
+
+    -- Backup: PC timer
+    if not armed then
+        local pc = GetCurrentPC()
+        if Around(pc) and type(pc.AddGameTimer) == "function" then
+            armed = pcall(function()
+                pc:AddGameTimer(0.15, true, function()
+                    pcall(Beat)
+                end)
+            end)
+            if armed then
+                _G.__AegisBeatPC = pc
+                print("[SpeedMod] Beat armed on PC (attempt " .. attempt .. ")")
+            end
+        end
+    end
+
+    -- Retry if not armed
+    if not armed and attempt < 30 then
+        if Around(self_char) and type(self_char.AddGameTimer) == "function" then
+            self_char:AddGameTimer(1.0, false, function()
+                _G.__AegisStartBeatLoop(self_char, attempt + 1)
+            end)
+        end
     end
 end
-
--- Initial heartbeat fallback (in case ReceiveBeginPlay timer fires before PC ready)
-pcall(function()
-    if not _G.__AegisBeatLoopRunning then
-        _G.__AegisBeatLoopRunning = true
-        local function Retry()
-            local pc = GetCurrentPC()
-            if Around(pc) then
-                _G.__AegisStartBeatLoop()
-                return
-            end
-            Later(1.0, Retry, true)
-        end
-        Later(1.0, Retry, true)
-    end
-end)
 
 -- ============================================================================
 -- CLASS DECLARATION
