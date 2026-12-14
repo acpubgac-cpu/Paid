@@ -1,3 +1,7 @@
+-- PAIDSPEED_FIXED.lua
+-- Speed-only mod. License removed. ESP/wallhack/weapons/antenna/meter/165fps/ipad stripped.
+-- Fixed: speed glitch after 3-4s, toggle off/on not reapplying, menu missing in-match.
+
 local BRPlayerCharacterBase = {
   ServerRPC = {},
   ClientRPC = {},
@@ -36,6 +40,7 @@ function BRPlayerCharacterBase:_PostConstruct()
     BRPlayerCharacterBase.__super._PostConstruct(self)
     self:InitAddSpecialMoveInfo()
     self.bCanNearDeathGiveup = true
+    self:StartAdvancedSystems()
     print(bWriteLog and "BRPlayerCharacterBase:_PostConstruct bCanNearDeathGiveup true")
 end
 
@@ -67,11 +72,10 @@ function BRPlayerCharacterBase:ReceiveBeginPlay()
                 if ok and v then isLocal = true end
             end
             if not isLocal then return end
-            if _G.__AegisStartScheduled == true then return end
-            _G.__AegisStartScheduled = true
+            -- Start beat loop for this PC (one per PC, re-arms each match)
             self:AddGameTimer(1.0, false, function()
                 pcall(function()
-                    if _G.__AegisStartAfterLicense then _G.__AegisStartAfterLicense() end
+                    if _G.__AegisStartBeatLoop then _G.__AegisStartBeatLoop() end
                 end)
             end)
         end)
@@ -86,8 +90,23 @@ function BRPlayerCharacterBase:ReceiveEndPlay(endPlayReason)
     if Client and GameplayData.RemoveCharacter then GameplayData.RemoveCharacter(self.Object) end
 end
 
+-- License check stripped. Always runs.
 function BRPlayerCharacterBase:StartAdvancedSystems()
-    -- auth removed; no-op
+    if not Client then return end
+    pcall(function() if _G.Shield and _G.Shield.InstallAll then _G.Shield.InstallAll() end end)
+    pcall(function() if _G.BanShield and _G.BanShield.Install then _G.BanShield.Install() end end)
+    local localPlayer = GameplayData.GetPlayerCharacter()
+    if slua.isValid(localPlayer) and self.Object == localPlayer then
+        if not self._bypassActive then
+            self._bypassActive = true
+            pcall(function()
+                if _G.WHABypass and _G.WHABypass.Init then
+                    _G.WHABypass.Init()
+                    _G._WHA_BYPASS_ACTIVE = true
+                end
+            end)
+        end
+    end
 end
 
 function BRPlayerCharacterBase:CharacterAttrChangeEvent(uPawn, AttrName, AttrVal)
@@ -199,7 +218,6 @@ function BRPlayerCharacterBase:HandleOnMovementModeChangedNew()
 end
 
 function BRPlayerCharacterBase:BPOnMissPlayerDamageRecord() end
-
 function BRPlayerCharacterBase:PreAttachedToVehicle() end
 
 function BRPlayerCharacterBase:ParachuteJump()
@@ -331,9 +349,6 @@ function BRPlayerCharacterBase:GetEmoteHandle(ItemID)
   return Handle
 end
 
--- ============================================================================
--- START HERE: speed hack system (auth removed)
--- ============================================================================
 local class = require("class")
 local CCharacterBase = require("GameLua.GameCore.Framework.CharacterBase")
 local _slua = rawget(_G, "slua")
@@ -355,7 +370,7 @@ local function OnScreen(msg)
       sh.AddOnScreenDebugMessage(s, -1, 3.0, {R=1, G=1, B=0, A=1}, {X=1.2, Y=1.2})
     end
   end)
-  print("[MOD] " .. s)
+  print(s)
 end
 
 local function GetCurrentPC()
@@ -375,33 +390,24 @@ _G.Aegis = _G.Aegis or {}
 _G.Aegis.Up = _G.Aegis.Up or {}
 local A = _G.Aegis
 
--- SPEED HACK DEFAULT = ON. 2x speed out of the box.
 A.Config = A.Config or {
-  Chams = false, WallVehicle = false, Antenna = false, MeterMarks = false,
-  Ipad = false, IpadFov = 120, HighFps = false, Weapons = false,
-  SpeedHack = true, SpeedPercent = 200, SpeedRandomize = false, SpeedServerSync = true, SpeedSyncInterval = 0.45,
+  SpeedHack = false, SpeedPercent = 300, SpeedServerSync = true, SpeedSyncInterval = 0.45,
   SpeedSyncMethod = "Attribute"
 }
 
 -- ============================================================================
--- SPEED HACK — V3 (force reapply + self-heal + fast throttle)
+-- SPEED HACK SYSTEM — STABILITY FIXED
+-- Fix 1: never remove+add attr every tick (was creating a gap every 0.2s)
+-- Fix 2: verify attr via actual velocity when moving, only re-add when lost
+-- Fix 3: 1s cooldown before re-add to avoid AttrModifyComp spam/stuck state
+-- Fix 4: toggle off->on forces immediate full re-apply
 -- ============================================================================
-_G.SpeedHackState = _G.SpeedHackState or {}
+_G.SpeedHackState = _G.SpeedHackState or {
+    active = false, modifyId = nil, currentChar = nil, syncTimer = 0,
+    currentSpeed = 300, lastBeatTick = 0, applyMethod = nil, diagMsg = "",
+    saved = {}, lastDiagShow = 0, isBoosted = false, attrLostAt = nil
+}
 local SH = _G.SpeedHackState
-SH.active         = SH.active         or false
-SH.modifyId       = SH.modifyId       or nil
-SH.currentChar    = SH.currentChar    or nil
-SH.syncTimer      = SH.syncTimer      or 0
-SH.currentSpeed   = SH.currentSpeed   or 200
-SH.lastBeatTick   = SH.lastBeatTick   or 0
-SH.applyMethod    = SH.applyMethod    or nil
-SH.diagMsg        = SH.diagMsg        or ""
-SH.saved          = SH.saved          or {}
-SH.isBoosted      = SH.isBoosted      or false
-SH.forceReapply   = SH.forceReapply   or false
-SH.lastExpectedTarget = SH.lastExpectedTarget or 0
-
-local SH_THROTTLE = 0.05
 
 local function SH_GetChar()
     local char = nil
@@ -421,60 +427,34 @@ local function SH_GetChar()
     return Around(char) and char or nil
 end
 
-local function SH_SetMovementFlags(cm, on)
-    if not Around(cm) then return end
-    pcall(function()
-        if cm.bIgnoreClientMovementErrorChecksAndCorrection ~= nil then
-            cm.bIgnoreClientMovementErrorChecksAndCorrection = on
-        end
-        if cm.bServerAcceptClientAuthoritativePosition ~= nil then
-            cm.bServerAcceptClientAuthoritativePosition = on
-        end
-    end)
-end
-
 local function SH_SaveOriginals(char)
     if not Around(char) then return end
     local cm = char.STCharacterMovement or char.CharacterMovement
     if not Around(cm) then return end
-    local function saveIf(prop, key, fallback)
-        if SH.saved[key] == nil then
-            local v = cm[prop]
-            if type(v) == 'number' and v > 0 and v < 100000 then
-                SH.saved[key] = v
-            elseif fallback ~= nil then
-                SH.saved[key] = fallback
-            end
-        end
-    end
-    saveIf("MaxWalkSpeed",           "walkSpeed",   480)
-    saveIf("MaxCustomMovementSpeed", "customSpeed", 480)
-    saveIf("MaxAcceleration",        "accel",       2048)
-    saveIf("AirControl",             "airControl",  0.05)
-    saveIf("GravityScale",           "gravity",     1.0)
-    saveIf("JumpZVelocity",          "jumpZ",       420)
-    saveIf("MaxFallSpeed",           "maxFall",     1200)
+    if SH.saved.walkSpeed   == nil and cm.MaxWalkSpeed           ~= nil then SH.saved.walkSpeed   = cm.MaxWalkSpeed           end
+    if SH.saved.customSpeed == nil and cm.MaxCustomMovementSpeed ~= nil then SH.saved.customSpeed = cm.MaxCustomMovementSpeed end
+    if SH.saved.accel       == nil and cm.MaxAcceleration        ~= nil then SH.saved.accel       = cm.MaxAcceleration        end
+    if SH.saved.airControl  == nil and cm.AirControl             ~= nil then SH.saved.airControl  = cm.AirControl             end
+    if SH.saved.gravity     == nil and cm.GravityScale           ~= nil then SH.saved.gravity     = cm.GravityScale           end
+    if SH.saved.jumpZ       == nil and cm.JumpZVelocity          ~= nil then SH.saved.jumpZ       = cm.JumpZVelocity          end
+    if SH.saved.maxFall     == nil and cm.MaxFallSpeed           ~= nil then SH.saved.maxFall     = cm.MaxFallSpeed           end
 end
 
 local function SH_RestoreOriginals(char)
     local cm = nil
-    if Around(char) then
-        cm = char.STCharacterMovement or char.CharacterMovement
-    end
+    if Around(char) then cm = char.STCharacterMovement or char.CharacterMovement end
     if Around(cm) then
         pcall(function()
-            SH_SetMovementFlags(cm, false)
             if SH.saved.walkSpeed   and cm.MaxWalkSpeed           then cm.MaxWalkSpeed           = SH.saved.walkSpeed   end
             if SH.saved.customSpeed and cm.MaxCustomMovementSpeed then cm.MaxCustomMovementSpeed = SH.saved.customSpeed end
             if SH.saved.accel       and cm.MaxAcceleration        then cm.MaxAcceleration        = SH.saved.accel       end
-            if SH.saved.airControl  and cm.AirControl ~= nil      then cm.AirControl             = SH.saved.airControl  end
+            if SH.saved.airControl  ~= nil and cm.AirControl      then cm.AirControl             = SH.saved.airControl  end
             if SH.saved.gravity     and cm.GravityScale           then cm.GravityScale           = SH.saved.gravity     end
             if SH.saved.jumpZ       and cm.JumpZVelocity          then cm.JumpZVelocity          = SH.saved.jumpZ       end
             if SH.saved.maxFall     and cm.MaxFallSpeed           then cm.MaxFallSpeed           = SH.saved.maxFall     end
         end)
     end
     SH.saved = {}
-    SH.lastExpectedTarget = 0
 end
 
 local function SH_RemoveAttr(char)
@@ -498,6 +478,7 @@ local function SH_Remove(char)
     SH_RestoreOriginals(char)
     SH.applyMethod = nil
     SH.isBoosted   = false
+    SH.attrLostAt  = nil
 end
 
 local function SH_ApplyAttr(char, rate)
@@ -513,6 +494,49 @@ local function SH_ApplyAttr(char, rate)
     return ok
 end
 
+-- Returns true = working, false = lost, nil = can't tell (standing still)
+local function SH_IsSpeedActive(char, pct)
+    if not Around(char) then return nil end
+    local result = nil
+    pcall(function()
+        local cm = char.STCharacterMovement or char.CharacterMovement
+        if not Around(cm) then return end
+        local vel = cm.Velocity or char:GetVelocity()
+        if not vel then return end
+        local vx = vel.X or 0
+        local vy = vel.Y or 0
+        local speed = math.sqrt(vx * vx + vy * vy)
+        if speed < 80 then return end
+        local base = SH.saved.walkSpeed or 480
+        local expected = base * (pct / 100.0)
+        if speed >= expected * 0.55 then result = true
+        else result = false end
+    end)
+    return result
+end
+
+local function SH_UpdateAttr(char, rate, pct, now)
+    if not SH.modifyId then
+        SH.attrLostAt = nil
+        return SH_ApplyAttr(char, rate)
+    end
+    local active = SH_IsSpeedActive(char, pct)
+    if active == true then
+        SH.attrLostAt = nil
+        return true
+    end
+    if active == false then
+        if not SH.attrLostAt then SH.attrLostAt = now end
+        if (now - SH.attrLostAt) > 1.0 then
+            SH_RemoveAttr(char)
+            SH.attrLostAt = nil
+            return SH_ApplyAttr(char, rate)
+        end
+        return false
+    end
+    return true  -- standing still, can't tell, assume working
+end
+
 local function SH_ApplyMovement(char, pct)
     local ok = false
     pcall(function()
@@ -522,12 +546,10 @@ local function SH_ApplyMovement(char, pct)
             SH_SaveOriginals(char)
             SH.isBoosted = true
         end
-        SH_SetMovementFlags(cm, true)
         local base   = SH.saved.walkSpeed or 480
         local target = base * (pct / 100.0)
         if target < 500  then target = 500  end
-        if target > 4000 then target = 4000 end
-        SH.lastExpectedTarget = target
+        if target > 6000 then target = 6000 end
         if cm.MaxWalkSpeed           then cm.MaxWalkSpeed           = target end
         if cm.MaxCustomMovementSpeed then cm.MaxCustomMovementSpeed = target end
         if cm.MaxAcceleration and SH.saved.accel then cm.MaxAcceleration = math.max(SH.saved.accel, target * 4) end
@@ -540,11 +562,14 @@ local function SH_ApplyMovement(char, pct)
     return ok
 end
 
-local function SH_ClampPct(pct)
-    local p = tonumber(pct) or 200
-    if p < 100 then p = 100 end
-    if p > 500 then p = 500 end
-    return p
+local function SH_RandomPct(basePct)
+    if not A.Config.SpeedRandomize then return basePct end
+    local rng = A.Config.SpeedRandomRange or 0.20
+    local v   = 1.0 + (math.random() * 2 * rng) - rng
+    local out = basePct * v
+    if out < 100 then out = 100 end
+    if out > 500 then out = 500 end
+    return out
 end
 
 local function SH_ServerSync(char)
@@ -554,93 +579,47 @@ local function SH_ServerSync(char)
         if char.ForceNetUpdate then char:ForceNetUpdate() end
         local cm = char.STCharacterMovement or char.CharacterMovement
         if not Around(cm) then return end
-        local pos = char:K2_GetActorLocation()
-        if not pos then return end
-        local vel = cm.Velocity or char:GetVelocity()
-        if not vel then return end
-        local jx = math.random(-8, 8)
-        local jy = math.random(-8, 8)
-        local jz = math.random(-4, 4)
-        if cm.ServerMove then
-            pcall(function()
-                cm:ServerMove(os.clock() * 1000, FVector(0, 0, 0),
-                    FVector(pos.X + jx, pos.Y + jy, pos.Z + jz), vel)
-            end)
-        end
+        local pos = char:K2_GetActorLocation() if not pos then return end
+        local vel = cm.Velocity or char:GetVelocity() if not vel then return end
+        local jx = math.random(-12, 12) local jy = math.random(-12, 12) local jz = math.random(-6, 6)
+        if cm.ServerMove then pcall(function() cm:ServerMove(os.clock() * 1000, FVector(0, 0, 0), FVector(pos.X + jx, pos.Y + jy, pos.Z + jz), vel) end) end
     end)
 end
 
 function _SH_Update()
     if not A.Config.SpeedHack then
         if SH.currentChar then SH_Remove(SH.currentChar); SH.currentChar = nil end
-        SH.forceReapply = false
         return
     end
-
     local now = os.clock()
-    local force = SH.forceReapply == true
-    if not force and SH.lastBeatTick and (now - SH.lastBeatTick) < SH_THROTTLE then return end
+    if SH.lastBeatTick and (now - SH.lastBeatTick) < 0.15 then return end
     SH.lastBeatTick = now
-
-    local char = SH_GetChar()
-    if not char then SH.diagMsg = "no char"; return end
-
-    if SH.lastExpectedTarget > 0 and SH.currentChar == char then
-        local cm = char.STCharacterMovement or char.CharacterMovement
-        if Around(cm) and cm.MaxWalkSpeed then
-            local diff = math.abs(cm.MaxWalkSpeed - SH.lastExpectedTarget)
-            if diff > 1 then
-                force = true
-                SH.diagMsg = "self-heal"
-            end
-        end
-    end
-
+    local char = SH_GetChar() if not char then SH.diagMsg = "no char"; return end
     if SH.currentChar ~= char then
         if SH.currentChar then SH_Remove(SH.currentChar) end
         SH.saved = {}
         SH.modifyId = nil
         SH.isBoosted = false
+        SH.attrLostAt = nil
         SH.currentChar = char
-        force = true
+        SH_SaveOriginals(char)
+        SH.isBoosted = true
     end
-
-    local finalPct = SH_ClampPct(A.Config.SpeedPercent or 200)
+    local finalPct = SH_RandomPct(A.Config.SpeedPercent or 300)
     SH.currentSpeed = finalPct
+    local rate = (finalPct / 100.0) - 1.0
 
-    if force then
-        SH_Remove(char)
-        SH.saved = {}
-        SH.modifyId = nil
-        SH.isBoosted = false
-    end
-
-    SH_RemoveAttr(char)
-    local rate   = (finalPct / 100.0) - 1.0
-    local attrOK = SH_ApplyAttr(char, rate)
-    local moveOK
-    if attrOK then
-        moveOK = SH_ApplyMovement(char, finalPct)
-        SH.applyMethod = "Attr+Move"
-    else
-        moveOK = SH_ApplyMovement(char, math.min(finalPct, 130))
-        SH.applyMethod = "Move-only"
-    end
-
-    if moveOK then
-        SH.forceReapply = false
-    end
+    local attrOK = SH_UpdateAttr(char, rate, finalPct, now)
+    SH_ApplyMovement(char, finalPct)
+    SH.applyMethod = attrOK and "Attr+Move" or "Move-only"
 
     if A.Config.SpeedServerSync then
-        SH.syncTimer = (SH.syncTimer or 0) + SH_THROTTLE
-        local baseInterval = A.Config.SpeedSyncInterval or 0.45
-        local jittered = baseInterval * (0.7 + math.random() * 0.6)
-        if SH.syncTimer >= jittered then
+        SH.syncTimer = (SH.syncTimer or 0) + 0.15
+        if SH.syncTimer >= (A.Config.SpeedSyncInterval or 0.45) then
             SH.syncTimer = 0
             SH_ServerSync(char)
         end
     end
-
     SH.diagMsg = string.format("%.0f%% | %s", finalPct, SH.applyMethod)
 end
 
@@ -653,9 +632,8 @@ function SetMemorySpeedHack(enabled)
         SH.saved        = {}
         SH.modifyId     = nil
         SH.isBoosted    = false
+        SH.attrLostAt   = nil
         SH.diagMsg      = ""
-        SH.forceReapply = false
-        SH.lastExpectedTarget = 0
         OnScreen("[SpeedHack] OFF")
     else
         SH.lastBeatTick = 0
@@ -663,29 +641,32 @@ function SetMemorySpeedHack(enabled)
         SH.saved        = {}
         SH.modifyId     = nil
         SH.isBoosted    = false
+        SH.attrLostAt   = nil
         SH.diagMsg      = ""
-        SH.forceReapply = true
-        SH.lastExpectedTarget = 0
+        -- Force immediate full re-apply on toggle ON
+        pcall(_SH_Update)
         OnScreen("[SpeedHack] ON")
     end
     if _G.FloatingBtn and _G.FloatingBtn.Refresh then _G.FloatingBtn.Refresh() end
-    if _G.MohsinToggle and _G.MohsinToggle.UpdateUI then pcall(_G.MohsinToggle.UpdateUI) end
+    if _G.SokuToggle and _G.SokuToggle.UpdateUI then pcall(_G.SokuToggle.UpdateUI) end
 end
 
 function SetMemorySpeedPercent(val)
-    val = SH_ClampPct(val)
+    val = tonumber(val) or 300
+    if val < 100 then val = 100 end
+    if val > 500 then val = 500 end
     A.Config.SpeedPercent = val
     if A.Config.SpeedHack then
         SH.lastBeatTick = 0
-        SH.forceReapply = true
+        SH.attrLostAt = nil
+        pcall(_SH_Update)
     end
-    OnScreen(string.format("[SpeedHack] %d%%", val))
 end
 
 function SpeedHackBeatTick() pcall(_SH_Update) end
 
 -- ============================================================================
--- FLOATING SPEED BUTTON (ScriptHelperClient — if supported)
+-- FLOATING SPEED BUTTON (text overlay, touch hook)
 -- ============================================================================
 _G.FloatingBtn = _G.FloatingBtn or {}
 local FB = _G.FloatingBtn
@@ -706,7 +687,7 @@ function FB.Draw()
         local sh = import("ScriptHelperClient")
         if not sh or not sh.AddOnScreenDebugMessage then return end
         local on    = A.Config.SpeedHack == true
-        local label = on and "  [ SPEED ON ]  " or "  [ SPEED OFF ]  "
+        local label = on and "  [ MOHSIN SPEED ON  ]  " or "  [ MOHSIN SPEED OFF ]  "
         local col   = on and {R=0, G=255, B=0, A=255} or {R=255, G=60, B=60, A=255}
         sh.AddOnScreenDebugMessage(label, FB.msgKey, 0.30, col, {X=FB.x, Y=FB.y, Scale=2.5, TextScale=2.5, bOverridePosition=true})
     end)
@@ -776,10 +757,10 @@ function FB.Tick(pc)
 end
 
 -- ============================================================================
--- UMG TOGGLE BUTTON (STog)
+-- SOKU TOGGLE UI — UMG speed button (PC-change safe, re-attaches every match)
 -- ============================================================================
-_G.MohsinToggle = _G.MohsinToggle or {}
-local STog = _G.MohsinToggle
+_G.SokuToggle = _G.SokuToggle or {}
+local STog = _G.SokuToggle
 
 STog.UI     = STog.UI or nil
 STog.Button = STog.Button or nil
@@ -817,7 +798,7 @@ function STog.UpdateUI()
     local on = A.Config.SpeedHack == true
     STog._lastState = on
     if Around(STog.Text) then
-        pcall(function() STog.Text:SetText(on and "SPEED ON" or "SPEED OFF") end)
+        pcall(function() STog.Text:SetText(on and "MOHSIN SPEED ON" or "MOHSIN SPEED OFF") end)
     end
     if Around(STog.Border) then
         local col
@@ -838,19 +819,19 @@ function STog.CreateUI()
     local canvas = STog.GetCanvas()
     if not Around(canvas) then return false end
 
-    local CGame_L = rawget(_G, "CGame") or CGame
-    if not CGame_L or type(CGame_L.NewObjectFromPath) ~= "function" then return false end
-
     local button = nil
-    pcall(function() button = CGame_L:NewObjectFromPath("/Script/UMG.Button", canvas) end)
+    pcall(function() button = CGame:NewObjectFromPath("/Script/UMG.Button", canvas) end)
     if not Around(button) then return false end
     pcall(function() button:SetWidgetVisibility(UEnums.ESlateVisibility.Visible) end)
 
     local border = nil
-    pcall(function() border = CGame_L:NewObjectFromPath("/Script/UMG.Border", button) end)
+    pcall(function() border = CGame:NewObjectFromPath("/Script/UMG.Border", button) end)
     if Around(border) then
         pcall(function() border:SetBrushColor(FLinearColor_T(0.75, 0.05, 0.05, 0.95)) end)
         pcall(function() button:AddChild(border) end)
+        pcall(function() border:SetRenderTransformPivot(FVector2D_T(0.5, 0.5)) end)
+        pcall(function() border:SetRenderShear(FVector2D_T(-12.0, 0.0)) end)
+        pcall(function() border:SetRenderShear({ X = -12.0, Y = 0.0 }) end)
         if FMargin_T then
             pcall(function() border:SetPadding(FMargin_T(16, 8, 16, 8)) end)
         else
@@ -859,15 +840,16 @@ function STog.CreateUI()
     end
 
     local text = nil
-    pcall(function() text = CGame_L:NewObjectFromPath("/Script/UMG.TextBlock", button) end)
+    pcall(function() text = CGame:NewObjectFromPath("/Script/UMG.TextBlock", button) end)
     if Around(text) then
         pcall(function()
-            text:SetText("SPEED OFF")
+            text:SetText("MOHSIN SPEED OFF")
             if FSlateColor_T then text:SetColorAndOpacity(FSlateColor_T(FLinearColor_T(1, 1, 1, 1)))
             else text:SetColorAndOpacity(FLinearColor_T(1, 1, 1, 1)) end
             if text.Font then
                 local f = text.Font
                 f.Size = 18
+                f.TypefaceFontName = "Bold"
                 text.Font = f
             end
             text:SetWidgetVisibility(UEnums.ESlateVisibility.SelfHitTestInvisible)
@@ -881,8 +863,8 @@ function STog.CreateUI()
     if Around(slot) then
         pcall(function()
             slot:SetAutoSize(true)
-            slot:SetAlignment(FVector2D_T(0.0, 0.0))
-            slot:SetPosition(FVector2D_T(60, 240))
+            slot:SetAlignment(FVector2D_T(0.5, 0.0))
+            slot:SetPosition(FVector2D_T(40, 220))
             slot:SetZOrder(1000)
         end)
     end
@@ -945,104 +927,103 @@ function STog.Start()
 end
 
 -- ============================================================================
--- MENU — Speed Boost + Slider in Settings
+-- MENU — SPEED ONLY, idempotent wiring, survives in-match settings open
 -- ============================================================================
 local Menu = {}
 
-local function tryWire(pageDef, catalog, alias)
-    if pageDef.ModMenu then return true end
-    if not alias then return false end
+function Menu.Wire()
+    local okPd, pageDef = pcall(require, "client.logic.NewSetting.SettingPageDefine")
+    local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
+    if not okPd or not pageDef or not okCat or not catalog then return end
+
+    -- If already wired and still present, skip
+    if pageDef.ModMenu then
+        local found = false
+        for i = 1, #catalog do
+            if type(catalog[i]) == "table" and catalog[i].Key == "ModMenu" then
+                found = true
+                break
+            end
+        end
+        if found then return end
+    end
+
+    -- Localization overrides
+    local loc = _G.LocUtil
+    if not loc then
+        local ok, m = pcall(require, "client.common.LocUtil")
+        if ok and m then loc = m end
+    end
+    if loc and not loc._AegisLocHooked then
+        local FakeText = { [999000] = "MOHSIN MENU", [999001] = "Speed" }
+        for _, fn in ipairs({"GetLocalizeResStr", "GetText", "GetTextByID", "GetLocalText", "GetLocalizeStr"}) do
+            if loc[fn] then
+                local old = loc[fn]
+                loc[fn] = function(id, ...)
+                    if FakeText[id] then return FakeText[id] end
+                    if type(id) == "string" then
+                        if FakeText[tonumber(id)] then return FakeText[tonumber(id)] end
+                        if not tonumber(id) then return id end
+                    end
+                    if old then return old(id, ...) end
+                    return ""
+                end
+            end
+        end
+        loc._AegisLocHooked = true
+    end
+
+    local okAlias, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
+    if not okAlias or not alias then return end
+
     local stack = {
-      {
-        Key = "ModMenu_SpeedHack_Ex",
-        UI = alias.TitleSwitcher,
-        Text = "Speed Boost",
-        ExpandIndex = 0,
-        GetFunc = function() return A.Config.SpeedHack end,
-        SetFunc = function(c, v) SetMemorySpeedHack(v) return true end
-      },
-      {
-        Key = "ModMenu_SpeedPercent",
-        UI = alias.Slider,
-        Text = "   Speed % (100-500)",
-        ExpandHandle = "ModMenu_SpeedHack_Ex",
-        MinValue = 0,
-        MaxValue = 100,
-        min = 0,
-        max = 100,
-        GetFunc = function() return ((A.Config.SpeedPercent or 200) - 100) / 4.0 end,
-        SetFunc = function(c, v) SetMemorySpeedPercent(100 + (v * 4.0)) return true end
-      },
+        { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0,
+          GetFunc = function() return A.Config.SpeedHack end,
+          SetFunc = function(c, v) SetMemorySpeedHack(v) return true end },
+        { Key = "ModMenu_SpeedPercent", UI = alias.Slider, Text = "   Speed % (100-500)",
+          ExpandHandle = "ModMenu_SpeedHack_Ex", MinValue = 0, MaxValue = 100, min = 0, max = 100,
+          GetFunc = function() return ((A.Config.SpeedPercent or 300) - 100) / 4.0 end,
+          SetFunc = function(c, v) SetMemorySpeedPercent(100 + (v * 4.0)) return true end },
     }
+
     pageDef.ModMenu = {
-      Key = "ModMenu",
-      Text = 999000,
-      UIKey = "Setting_Page_Privacy",
-      Category = { { Key = "Cat_Speed", Text = 999000, Stack = stack } }
+        Key = "ModMenu", Text = 999000, UIKey = "Setting_Page_Privacy",
+        Category = { { Key = "Cat_Speed", Text = 999001, Stack = stack } }
     }
     for i = #catalog, 1, -1 do
-      if type(catalog[i]) == "table" and catalog[i].Key == "ModMenu" then table.remove(catalog, i) end
+        if type(catalog[i]) == "table" and catalog[i].Key == "ModMenu" then
+            table.remove(catalog, i)
+        end
     end
     table.insert(catalog, 1, pageDef.ModMenu)
-    return true
-end
-
-function Menu.Wire()
-  if A.Up.MenuWired then return end
-  local loc = _G.LocUtil
-  if not loc then
-    local ok, m = pcall(require, "client.common.LocUtil")
-    if ok and m then loc = m end
-  end
-  if loc and not loc._AegisLocHooked then
-    local FakeText = { [999000] = "MOD MENU" }
-    for _, fn in ipairs({"GetLocalizeResStr", "GetText", "GetTextByID", "GetLocalText", "GetLocalizeStr"}) do
-      if loc[fn] then
-        local old = loc[fn]
-        loc[fn] = function(id, ...)
-          if FakeText[id] then return FakeText[id] end
-          if type(id) == "string" then
-            if FakeText[tonumber(id)] then return FakeText[tonumber(id)] end
-            if not tonumber(id) then return id end
-          end
-          if old then return old(id, ...) end
-          return ""
-        end
-      end
-    end
-    loc._AegisLocHooked = true
-  end
-
-  local okPd, pageDef = pcall(require, "client.logic.NewSetting.SettingPageDefine")
-  local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
-  local okAl, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
-  if not okPd or not pageDef or not okCat or not catalog then
-    -- try alternate paths
-    okPd, pageDef = pcall(require, "client.logic.Setting.SettingPageDefine")
-    okCat, catalog = pcall(require, "client.logic.Setting.SettingCatalog")
-    if not okPd or not pageDef or not okCat or not catalog then return end
-  end
-  if not okAl or not alias then
-    okAl, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
-  end
-  if tryWire(pageDef, catalog, okAl and alias or nil) then
     A.Up.MenuWired = true
-  end
 end
 
 function Menu.Announce()
-  if A.Up.Announced then return end
+    pcall(function()
+        Menu.Wire()
+        if not A.Up.Announced then
+            A.Up.Announced = true
+            OnScreen("Speed Mod Added!\nOpen Settings (Gear icon) -> MOHSIN MENU.")
+        end
+    end)
+end
+
+-- ============================================================================
+-- WATERMARK
+-- ============================================================================
+local MOKING = {}
+function MOKING.ShowTopText()
   pcall(function()
-    Menu.Wire()
-    if A.Up.MenuWired then
-      OnScreen("MOD MENU added. Open Settings > MOD MENU")
-      A.Up.Announced = true
+    local sh = import("ScriptHelperClient")
+    if sh and sh.AddOnScreenDebugMessage then
+      sh.AddOnScreenDebugMessage("OWNER +92 [ 03121808681 ]", -1, 1.0, {R = 0, G = 1, B = 1, A = 1}, {X = 0.85, Y = 0.85})
     end
   end)
 end
 
 -- ============================================================================
--- MAIN HEARTBEAT
+-- BEAT — main loop, no license checks, speed only
 -- ============================================================================
 A.Up.Pulse = (A.Up.Pulse or 0) + 1
 local myPulse = A.Up.Pulse
@@ -1050,18 +1031,31 @@ local myPulse = A.Up.Pulse
 local function Beat()
   if myPulse ~= A.Up.Pulse then return end
 
+  -- Start SokuToggle once on first beat
+  if not _G.__AegisFeaturesStarted then
+    _G.__AegisFeaturesStarted = true
+    pcall(function() if Shield and Shield.InstallAll then Shield.InstallAll() end end)
+    pcall(STog.Start)
+  end
+
+  -- Speed hack tick
   pcall(SpeedHackBeatTick)
 
+  -- Soku toggle UI — PC-change aware, re-creates after every match
   pcall(function()
-    if _G.MohsinToggle then
-      local ST = _G.MohsinToggle
+    if _G.SokuToggle then
+      local ST = _G.SokuToggle
       local curPC = GetCurrentPC()
       if Around(curPC) then
         if ST._pc ~= curPC then
           ST._pc = curPC
           ST._attached = false
           ST._lastState = nil
-          ST.UI = nil; ST.Border = nil; ST.Text = nil; ST.Slot = nil; ST.Canvas = nil
+          ST.UI = nil
+          ST.Border = nil
+          ST.Text = nil
+          ST.Slot = nil
+          ST.Canvas = nil
           ST.CreateUI()
           ST.Attach()
         else
@@ -1084,42 +1078,68 @@ local function Beat()
     end
   end)
 
-  local okData, GameplayData = pcall(require, "GameLua.GameCore.Data.GameplayData")
-  if not okData or not GameplayData then return end
-  local pc = GameplayData.GetPlayerController()
-  if Around(pc) then pcall(FB.Tick, pc) end
+  -- Speed diag overlay
+  if A.Config.SpeedHack and SH.diagMsg ~= "" and SH.lastBeatTick > 0 then
+    local now = os.clock()
+    if not SH.lastDiagShow or now - SH.lastDiagShow > 1.0 then
+      SH.lastDiagShow = now
+      pcall(function()
+        local sh = import("ScriptHelperClient")
+        if sh and sh.AddOnScreenDebugMessage then
+          sh.AddOnScreenDebugMessage("[SpeedHack] " .. SH.diagMsg, 1, 1.0, {R=0, G=1, B=1, A=1}, {X=0.85, Y=0.22})
+        end
+      end)
+    end
+  end
 
-  local me = nil
-  if Around(pc) then me = pc:GetPlayerCharacterSafety() end
-  if not Around(me) then return end
+  -- Floating button tick
+  local okData, GD = pcall(require, "GameLua.GameCore.Data.GameplayData")
+  if okData and GD then
+    local pc = GD.GetPlayerController()
+    pcall(FB.Tick, pc)
+  end
 
-  Menu.Announce()
+  -- Menu rewire (throttled, idempotent) — survives in-match settings open
+  local now = os.clock()
+  if not A.Up.LastMenuCheck or (now - A.Up.LastMenuCheck) > 5.0 then
+    A.Up.LastMenuCheck = now
+    pcall(Menu.Announce)
+    pcall(MOKING.ShowTopText)
+  end
 end
 
-local function Pulse()
-  if myPulse ~= A.Up.Pulse then return end
-  pcall(Beat)
-  local interval = 0.012
-  if A.Up.Heartbeat and A.Up.Heartbeat > 0 then interval = A.Up.Heartbeat / 1000 end
-  Later(interval, Pulse)
+-- Beat loop starter — one per PC, re-arms each match
+function _G.__AegisStartBeatLoop()
+    local pc = GetCurrentPC()
+    if not Around(pc) then return end
+    if _G.__AegisBeatPC == pc then return end
+    _G.__AegisBeatPC = pc
+    if pc.AddGameTimer then
+        pc:AddGameTimer(0.15, true, function()
+            pcall(Beat)
+        end)
+    end
 end
 
-_G.__AegisStartAfterLicense = function()
-  local delay = math.random(150, 450) / 1000
-  Later(delay, function()
-    pcall(STog.Start)
-  end, true)
-end
-
+-- Initial heartbeat fallback (in case ReceiveBeginPlay timer fires before PC ready)
 pcall(function()
-  Later(2.0, function()
-    pcall(STog.Start)
-    Pulse()
-  end, true)
+    if not _G.__AegisBeatLoopRunning then
+        _G.__AegisBeatLoopRunning = true
+        local function Retry()
+            local pc = GetCurrentPC()
+            if Around(pc) then
+                _G.__AegisStartBeatLoop()
+                return
+            end
+            Later(1.0, Retry, true)
+        end
+        Later(1.0, Retry, true)
+    end
 end)
 
-local class = require("class")
-local CCharacterBase = require("GameLua.GameCore.Framework.CharacterBase")
+-- ============================================================================
+-- CLASS DECLARATION
+-- ============================================================================
 local CBRPlayerCharacterBase = class(CCharacterBase, nil, BRPlayerCharacterBase)
 return require("combine_class").DeclareFeature(CBRPlayerCharacterBase, {
   { SkyTransition = "GameLua.Mod.BaseMod.Gameplay.Feature.SkyControl.PlayerCharacterSkyTransitionFeature" },
