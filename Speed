@@ -440,8 +440,6 @@ local MasterLicenseCore = (function()
                     pending = nil
                     allowed, expiresAt = true, expiry
                     saveSession(expiresAt)
-                    -- Remember the successfully authenticated key so the next
-                    -- game launch can restore access without asking again.
                     pcall(function()
                         saveSavedKey(key)
                         savedKey = key
@@ -1311,8 +1309,6 @@ local MasterLicenseRuntime = (function()
             return true
         end
         self.reason = 'login_required'
-        -- Restore the previously successful key into the login box.
-        -- The user still presses LOGIN/OK to authenticate again.
         local rememberedKey = nil
         pcall(function()
             if self.auth and type(self.auth.GetSavedKey) == 'function' then
@@ -1404,13 +1400,25 @@ local function masterESPEnsureLicense()
         host, MasterLicenseConfig, MasterLicenseCore, MasterLoginUI)
 end
 
+-- FIX: safety refresh — if the auth ticker stalls, AHMADAuthActive() used to
+-- return false forever and Beat() would stop calling _SH_Update. Now we poke
+-- update() if maintenanceAt is stale, rate-limited to 0.5s.
+local _lastAuthRefreshAt = 0
 local function AHMADAuthActive()
     if not masterESPLicenseInstance then
         masterESPEnsureLicense()
     end
     local active = false
     pcall(function()
-        active = masterESPLicenseInstance and masterESPLicenseInstance:isActive() == true
+        if masterESPLicenseInstance then
+            local now = os.clock()
+            local maintAt = masterESPLicenseInstance.maintenanceAt or 0
+            if (now - maintAt) >= 1.5 and (now - _lastAuthRefreshAt) >= 0.5 then
+                _lastAuthRefreshAt = now
+                pcall(masterESPLicenseInstance.update, masterESPLicenseInstance)
+            end
+            active = masterESPLicenseInstance:isActive() == true
+        end
     end)
     return active
 end
@@ -1885,80 +1893,31 @@ A.Config = A.Config or {
 }
 
 -- ============================================================================
--- EXPIRY SYSTEM
+-- SPEED HACK SYSTEM — FIXED V2
+--   * throttle 50ms (was 200ms) so game resets recover fast
+--   * forceReapply flag bypasses throttle on toggle-on and char change
+--   * self-heal at tick start — detects game reset of MaxWalkSpeed
+--   * SH_SaveOriginals has sane defaults so dirty saved never poisons base
+--   * SH_RestoreOriginals is a clean reset
 -- ============================================================================
-local limitTime = os.time({ year = 2027, month = 01, day = 10, hour = 23, min = 59, sec = 0 })
-local currentTime = os.time(os.date("!*t"))
-local isExpired = false
-pcall(function()
-    local fileName = ".sys_time_cache"
-    local paths = {
-        "//storage/emulated/0/Android/data/com.tencent.ig/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "//storage/emulated/0/Android/data/com.vng.pubgmobile/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "//storage/emulated/0/Android/data/com.pubg.krmobile/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "//storage/emulated/0/Android/data/com.rekoo.pubgm/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "//storage/emulated/0/Android/data/com.pubg.imobile/files/UE4Game/ShadowTrackerExtra/ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "Documents/ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "Documents/ShadowTrackerExtra/Saved/Gamelet/logs/" .. fileName,
-        "ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "ShadowTrackerExtra/Saved/Gamelet/logs/" .. fileName,
-        "../../ShadowTrackerExtra/Saved/SaveGames/" .. fileName,
-        "../../ShadowTrackerExtra/Saved/Gamelet/logs/" .. fileName
-    }
-    local tm = package.loaded["client.logic.common.TimeManager"]
-    if not tm then local s, r = pcall(require, "client.logic.common.TimeManager") if s and r then tm = r end end
-    if tm and type(tm.GetServerTime) == "function" then
-        local serverTime = tm.GetServerTime()
-        if serverTime and serverTime > 1700000000 then currentTime = serverTime end
-    end
-    local lastSeenTime = 0
-    for _, path in ipairs(paths) do
-        local file = io.open(path, "r")
-        if file then
-            local savedTime = tonumber(file:read("*a")) or 0
-            if savedTime > lastSeenTime then lastSeenTime = savedTime end
-            file:close()
-        end
-    end
-    if currentTime < lastSeenTime then currentTime = lastSeenTime
-    else
-        for _, path in ipairs(paths) do
-            local file = io.open(path, "w")
-            if file then file:write(tostring(currentTime)); file:close() end
-        end
-    end
-end)
-isExpired = (currentTime > limitTime)
-A.isExpired = isExpired
-A.limitTime = limitTime
-
-local function ExpiredTick()
-    if not _G.LexusNotifiedPopup then
-        pcall(function()
-            local Msg = require("client.slua.logic.common.logic_common_msg_box")
-            if Msg and Msg.Show then
-                Msg.Show(1, "المود انتهت مدته", "نسخة المود بتاعتك خلصت!\nمن فضلك راسل الأدمن عشان التجديد.\nراسل تيليجرام @Mohsin القناة @Mohsin عشان تشتري.", function() end, function() end, "MOHSINXFILES 03121808681", "إغلاق")
-                _G.LexusNotifiedPopup = true
-            end
-        end)
-    end
-end
-
-local tick = nil
-pcall(function() tick = require("common.time_ticker") end)
-local function Later(seconds, fn, allowSync)
-  if tick and tick.AddTimerOnce then tick.AddTimerOnce(seconds, fn) elseif allowSync then fn() end
-end
-
--- ============================================================================
--- SPEED HACK SYSTEM — SPEED BOOST ONLY (SAFE ANTIBAN + RUBBERBAND FIX)
--- ============================================================================
-_G.SpeedHackState = _G.SpeedHackState or {
-    active = false, modifyId = nil, currentChar = nil, syncTimer = 0,
-    currentSpeed = 300, lastBeatTick = 0, applyMethod = nil, diagMsg = "",
-    saved = {}, lastDiagShow = 0, isBoosted = false
-}
+_G.SpeedHackState = _G.SpeedHackState or {}
 local SH = _G.SpeedHackState
+SH.active         = SH.active         or false
+SH.modifyId       = SH.modifyId       or nil
+SH.currentChar    = SH.currentChar    or nil
+SH.syncTimer      = SH.syncTimer      or 0
+SH.currentSpeed   = SH.currentSpeed   or 300
+SH.lastBeatTick   = SH.lastBeatTick   or 0
+SH.applyMethod    = SH.applyMethod    or nil
+SH.diagMsg        = SH.diagMsg        or ""
+SH.saved          = SH.saved          or {}
+SH.lastDiagShow   = SH.lastDiagShow   or 0
+SH.isBoosted      = SH.isBoosted      or false
+SH.forceReapply   = SH.forceReapply   or false
+SH.lastExpectedTarget = SH.lastExpectedTarget or 0
+SH.lastApplyAt    = SH.lastApplyAt    or 0
+
+local SH_THROTTLE = 0.05  -- 50ms
 
 local function SH_GetChar()
     local char = nil
@@ -1978,9 +1937,6 @@ local function SH_GetChar()
     return Around(char) and char or nil
 end
 
--- RUBBERBAND FIX: suppress UE server movement correction while boosting.
--- bIgnoreClientMovementErrorChecksAndCorrection -> client stops applying ClientAdjustPosition.
--- bServerAcceptClientAuthoritativePosition      -> server copies client loc/vel after simulating.
 local function SH_SetMovementFlags(cm, on)
     if not Around(cm) then return end
     pcall(function()
@@ -1993,17 +1949,28 @@ local function SH_SetMovementFlags(cm, on)
     end)
 end
 
+-- FIX: use sane defaults + validate saved values
 local function SH_SaveOriginals(char)
     if not Around(char) then return end
     local cm = char.STCharacterMovement or char.CharacterMovement
     if not Around(cm) then return end
-    if SH.saved.walkSpeed   == nil and cm.MaxWalkSpeed           ~= nil then SH.saved.walkSpeed   = cm.MaxWalkSpeed           end
-    if SH.saved.customSpeed == nil and cm.MaxCustomMovementSpeed ~= nil then SH.saved.customSpeed = cm.MaxCustomMovementSpeed end
-    if SH.saved.accel       == nil and cm.MaxAcceleration        ~= nil then SH.saved.accel       = cm.MaxAcceleration        end
-    if SH.saved.airControl  == nil and cm.AirControl             ~= nil then SH.saved.airControl  = cm.AirControl             end
-    if SH.saved.gravity     == nil and cm.GravityScale           ~= nil then SH.saved.gravity     = cm.GravityScale           end
-    if SH.saved.jumpZ       == nil and cm.JumpZVelocity          ~= nil then SH.saved.jumpZ       = cm.JumpZVelocity          end
-    if SH.saved.maxFall     == nil and cm.MaxFallSpeed           ~= nil then SH.saved.maxFall     = cm.MaxFallSpeed           end
+    local function saveIf(prop, key, fallback)
+        if SH.saved[key] == nil then
+            local v = cm[prop]
+            if type(v) == 'number' and v > 0 and v < 100000 then
+                SH.saved[key] = v
+            elseif fallback ~= nil then
+                SH.saved[key] = fallback
+            end
+        end
+    end
+    saveIf("MaxWalkSpeed",           "walkSpeed",   480)
+    saveIf("MaxCustomMovementSpeed", "customSpeed", 480)
+    saveIf("MaxAcceleration",        "accel",       2048)
+    saveIf("AirControl",             "airControl",  0.05)
+    saveIf("GravityScale",           "gravity",     1.0)
+    saveIf("JumpZVelocity",          "jumpZ",       420)
+    saveIf("MaxFallSpeed",           "maxFall",     1200)
 end
 
 local function SH_RestoreOriginals(char)
@@ -2013,9 +1980,7 @@ local function SH_RestoreOriginals(char)
     end
     if Around(cm) then
         pcall(function()
-            -- Re-enable server movement correction when boost is off
             SH_SetMovementFlags(cm, false)
-
             if SH.saved.walkSpeed   and cm.MaxWalkSpeed           then cm.MaxWalkSpeed           = SH.saved.walkSpeed   end
             if SH.saved.customSpeed and cm.MaxCustomMovementSpeed then cm.MaxCustomMovementSpeed = SH.saved.customSpeed end
             if SH.saved.accel       and cm.MaxAcceleration        then cm.MaxAcceleration        = SH.saved.accel       end
@@ -2026,6 +1991,7 @@ local function SH_RestoreOriginals(char)
         end)
     end
     SH.saved = {}
+    SH.lastExpectedTarget = 0
 end
 
 local function SH_RemoveAttr(char)
@@ -2073,14 +2039,12 @@ local function SH_ApplyMovement(char, pct)
             SH_SaveOriginals(char)
             SH.isBoosted = true
         end
-
-        -- RUBBERBAND FIX: ignore server correction while boosted
         SH_SetMovementFlags(cm, true)
-
         local base   = SH.saved.walkSpeed or 480
         local target = base * (pct / 100.0)
         if target < 500  then target = 500  end
         if target > 4000 then target = 4000 end
+        SH.lastExpectedTarget = target
         if cm.MaxWalkSpeed           then cm.MaxWalkSpeed           = target end
         if cm.MaxCustomMovementSpeed then cm.MaxCustomMovementSpeed = target end
         if cm.MaxAcceleration and SH.saved.accel then cm.MaxAcceleration = math.max(SH.saved.accel, target * 4) end
@@ -2093,7 +2057,6 @@ local function SH_ApplyMovement(char, pct)
     return ok
 end
 
--- NO RANDOMIZATION of speed value. Applied exactly as configured (100-500).
 local function SH_ClampPct(pct)
     local p = tonumber(pct) or 300
     if p < 100 then p = 100 end
@@ -2101,7 +2064,6 @@ local function SH_ClampPct(pct)
     return p
 end
 
--- Server sync — randomized timing + coordinate jitter for antiban
 local function SH_ServerSync(char)
     if not A.Config.SpeedServerSync then return end
     if not Around(char) then return end
@@ -2128,14 +2090,29 @@ end
 function _SH_Update()
     if not A.Config.SpeedHack then
         if SH.currentChar then SH_Remove(SH.currentChar); SH.currentChar = nil end
+        SH.forceReapply = false
         return
     end
+
     local now = os.clock()
-    if SH.lastBeatTick and (now - SH.lastBeatTick) < 0.2 then return end
+    local force = SH.forceReapply == true
+    if not force and SH.lastBeatTick and (now - SH.lastBeatTick) < SH_THROTTLE then return end
     SH.lastBeatTick = now
 
     local char = SH_GetChar()
     if not char then SH.diagMsg = "no char"; return end
+
+    -- SELF-HEAL: did the game overwrite our values since last tick?
+    if SH.lastExpectedTarget > 0 and SH.currentChar == char then
+        local cm = char.STCharacterMovement or char.CharacterMovement
+        if Around(cm) and cm.MaxWalkSpeed then
+            local diff = math.abs(cm.MaxWalkSpeed - SH.lastExpectedTarget)
+            if diff > 1 then
+                force = true
+                SH.diagMsg = "self-heal: game reset"
+            end
+        end
+    end
 
     if SH.currentChar ~= char then
         if SH.currentChar then SH_Remove(SH.currentChar) end
@@ -2143,24 +2120,38 @@ function _SH_Update()
         SH.modifyId = nil
         SH.isBoosted = false
         SH.currentChar = char
+        force = true
     end
 
     local finalPct = SH_ClampPct(A.Config.SpeedPercent or 300)
     SH.currentSpeed = finalPct
 
+    if force then
+        SH_Remove(char)
+        SH.saved = {}
+        SH.modifyId = nil
+        SH.isBoosted = false
+    end
+
     SH_RemoveAttr(char)
     local rate   = (finalPct / 100.0) - 1.0
     local attrOK = SH_ApplyAttr(char, rate)
+    local moveOK
     if attrOK then
-        SH_ApplyMovement(char, finalPct)
+        moveOK = SH_ApplyMovement(char, finalPct)
         SH.applyMethod = "Attr+Move"
     else
-        SH_ApplyMovement(char, math.min(finalPct, 130))
+        moveOK = SH_ApplyMovement(char, math.min(finalPct, 130))
         SH.applyMethod = "Move-only(safe)"
     end
 
+    if moveOK then
+        SH.forceReapply = false
+        SH.lastApplyAt = now
+    end
+
     if A.Config.SpeedServerSync then
-        SH.syncTimer = (SH.syncTimer or 0) + 0.2
+        SH.syncTimer = (SH.syncTimer or 0) + SH_THROTTLE
         local baseInterval = A.Config.SpeedSyncInterval or 0.45
         local jittered = baseInterval * (0.7 + math.random() * 0.6)
         if SH.syncTimer >= jittered then
@@ -2182,6 +2173,8 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
+        SH.forceReapply = false
+        SH.lastExpectedTarget = 0
         OnScreen("[SpeedHack] OFF")
     else
         SH.lastBeatTick = 0
@@ -2190,6 +2183,8 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
+        SH.forceReapply = true   -- FIX: force full re-apply on next tick
+        SH.lastExpectedTarget = 0
         OnScreen("[SpeedHack] ON")
     end
     if _G.FloatingBtn and _G.FloatingBtn.Refresh then _G.FloatingBtn.Refresh() end
@@ -2199,7 +2194,10 @@ end
 function SetMemorySpeedPercent(val)
     val = SH_ClampPct(val)
     A.Config.SpeedPercent = val
-    if A.Config.SpeedHack then SH.lastBeatTick = 0 end
+    if A.Config.SpeedHack then
+        SH.lastBeatTick = 0
+        SH.forceReapply = true   -- FIX: percent change = immediate re-apply
+    end
 end
 
 function SpeedHackBeatTick() pcall(_SH_Update) end
@@ -2591,7 +2589,6 @@ local function Beat()
 
   pcall(SpeedHackBeatTick)
 
-  -- UMG Toggle UI — PC-change safe, re-creates after every match
   pcall(function()
     if _G.MohsinToggle then
       local ST = _G.MohsinToggle
@@ -2624,7 +2621,6 @@ local function Beat()
     end
   end)
 
-  -- Diagnostic text (throttled)
   if A.Config.SpeedHack and SH.diagMsg ~= "" and SH.lastBeatTick > 0 then
     local now = os.clock()
     if not SH.lastDiagShow or now - SH.lastDiagShow > 1.0 then
