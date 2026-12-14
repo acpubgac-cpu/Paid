@@ -1400,10 +1400,10 @@ local function masterESPEnsureLicense()
         host, MasterLicenseConfig, MasterLicenseCore, MasterLoginUI)
 end
 
--- FIX: safety refresh — if the auth ticker stalls, AHMADAuthActive() used to
--- return false forever and Beat() would stop calling _SH_Update. Now we poke
--- update() if maintenanceAt is stale, rate-limited to 0.5s.
-local _lastAuthRefreshAt = 0
+-- FIX: use counter-based refresh instead of os.clock() comparison.
+-- maintenanceAt is world time (GetRealTimeSeconds); os.clock() is CPU time.
+-- Mixing clocks meant the self-heal NEVER fired. Counter-based is clock-agnostic.
+local _authIdleCounter = 0
 local function AHMADAuthActive()
     if not masterESPLicenseInstance then
         masterESPEnsureLicense()
@@ -1411,11 +1411,12 @@ local function AHMADAuthActive()
     local active = false
     pcall(function()
         if masterESPLicenseInstance then
-            local now = os.clock()
-            local maintAt = masterESPLicenseInstance.maintenanceAt or 0
-            if (now - maintAt) >= 1.5 and (now - _lastAuthRefreshAt) >= 0.5 then
-                _lastAuthRefreshAt = now
-                pcall(masterESPLicenseInstance.update, masterESPLicenseInstance)
+            _authIdleCounter = _authIdleCounter + 1
+            if _authIdleCounter >= 150 then
+                _authIdleCounter = 0
+                if not masterESPLicenseInstance:isActive() then
+                    pcall(masterESPLicenseInstance.update, masterESPLicenseInstance)
+                end
             end
             active = masterESPLicenseInstance:isActive() == true
         end
@@ -1894,11 +1895,6 @@ A.Config = A.Config or {
 
 -- ============================================================================
 -- SPEED HACK SYSTEM — FIXED V2
---   * throttle 50ms (was 200ms) so game resets recover fast
---   * forceReapply flag bypasses throttle on toggle-on and char change
---   * self-heal at tick start — detects game reset of MaxWalkSpeed
---   * SH_SaveOriginals has sane defaults so dirty saved never poisons base
---   * SH_RestoreOriginals is a clean reset
 -- ============================================================================
 _G.SpeedHackState = _G.SpeedHackState or {}
 local SH = _G.SpeedHackState
@@ -1949,7 +1945,6 @@ local function SH_SetMovementFlags(cm, on)
     end)
 end
 
--- FIX: use sane defaults + validate saved values
 local function SH_SaveOriginals(char)
     if not Around(char) then return end
     local cm = char.STCharacterMovement or char.CharacterMovement
@@ -2183,7 +2178,7 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
-        SH.forceReapply = true   -- FIX: force full re-apply on next tick
+        SH.forceReapply = true
         SH.lastExpectedTarget = 0
         OnScreen("[SpeedHack] ON")
     end
@@ -2196,14 +2191,14 @@ function SetMemorySpeedPercent(val)
     A.Config.SpeedPercent = val
     if A.Config.SpeedHack then
         SH.lastBeatTick = 0
-        SH.forceReapply = true   -- FIX: percent change = immediate re-apply
+        SH.forceReapply = true
     end
 end
 
 function SpeedHackBeatTick() pcall(_SH_Update) end
 
 -- ============================================================================
--- FLOATING SPEED BUTTON — TOP CENTER, LARGE (visible every match)
+-- FLOATING SPEED BUTTON
 -- ============================================================================
 _G.FloatingBtn = _G.FloatingBtn or {}
 local FB = _G.FloatingBtn
@@ -2294,7 +2289,7 @@ function FB.Tick(pc)
 end
 
 -- ============================================================================
--- Mohsin TOGGLE UI — UMG Speed Button (PC-change safe, re-attaches every match)
+-- Mohsin TOGGLE UI — UMG Speed Button
 -- ============================================================================
 _G.MohsinToggle = _G.MohsinToggle or {}
 local STog = _G.MohsinToggle
@@ -2554,7 +2549,7 @@ local function Beat()
   if not _G.AHMADAuthActive or not _G.AHMADAuthActive() then return end
   if not _G.__AegisFeaturesStartedAfterLicense then
     _G.__AegisFeaturesStartedAfterLicense = true
-    pcall(Shield.InstallAll)
+    pcall(function() if _G.Shield and _G.Shield.InstallAll then _G.Shield.InstallAll() end end)
     pcall(STog.Start)
   end
 
@@ -2648,8 +2643,22 @@ local function Beat()
   Menu.Announce()
 end
 
+-- FIX: diagnostic line always visible. tells us exactly why nothing shows.
 local function Pulse()
   if myPulse ~= A.Up.Pulse then return end
+
+  pcall(function()
+    local sh = import("ScriptHelperClient")
+    if sh and sh.AddOnScreenDebugMessage then
+      local status = _G.MasterLicenseStatus and _G.MasterLicenseStatus() or {}
+      local line = string.format("Mod:%s R:%s A:%s",
+        tostring(status.phase or "?"),
+        tostring(status.gameplayReady),
+        tostring(status.authorized))
+      sh.AddOnScreenDebugMessage(line, 999990, 0.35, {R=1, G=1, B=0, A=255}, {X=0.01, Y=0.03})
+    end
+  end)
+
   pcall(Beat)
   local interval = 0.012
   if A.Up.Heartbeat and A.Up.Heartbeat > 0 then interval = A.Up.Heartbeat / 1000 end
@@ -2661,7 +2670,7 @@ _G.__AegisStartAfterLicense = function()
   local delay = math.random(150, 450) / 1000
   Later(delay, function()
     if not _G.AHMADAuthActive or not _G.AHMADAuthActive() then return end
-    pcall(Shield.InstallAll)
+    pcall(function() if _G.Shield and _G.Shield.InstallAll then _G.Shield.InstallAll() end end)
     pcall(STog.Start)
   end, true)
 end
