@@ -1950,310 +1950,8 @@ local function Later(seconds, fn, allowSync)
   if tick and tick.AddTimerOnce then tick.AddTimerOnce(seconds, fn) elseif allowSync then fn() end
 end
 
-local Shield = {}
-local function NoOp() return true end
-local function NoFalse() return false end
-local function NoZero() return 0 end
-local function NoNil() return nil end
-local function NoList() return {} end
-local function NoString() return "" end
-
-local function MuteObject(obj)
-  if type(obj) ~= "table" then return end
-  for k, v in pairs(obj) do
-    if type(v) == "function" and type(k) == "string" and
-      (k:find("Report") or k:find("Send") or k:find("Upload") or k:find("Verify") or
-       k:find("Check") or k:find("Validate") or k:find("Scan") or k:find("Detect") or
-       k:find("Collect") or k:find("Flow") or k:find("Heartbeat") or k:find("Record") or
-       k:find("Trace") or k:find("Replay") or k:find("Save")) then
-      pcall(function() obj[k] = NoOp end)
-    end
-  end
-end
-
-local BanShield = {}
-function BanShield.KillBanFunctions()
-  pcall(function()
-    local banFuncs = {"BanPlayer", "BanUser", "ReportBan", "SendBanReport", "DetectBan", "CheckBan", "ValidateBan", "ProcessBan", "BanKick", "KickPlayer", "ForceLogout", "DisconnectPlayer", "ReportSuspicious", "ReportCheat", "ReportHack", "OnCheatDetected", "OnHackDetected", "OnViolationDetected", "AntiCheatReport", "CheatDetection", "ViolationReport", "SecurityViolation", "IntegrityCheck", "SignatureVerify", "TssSdkReport", "TssSdkBan", "TssSdkKick", "ReportModifierException", "ReportMemoryException", "ReportAvatarException", "ReportSpeedHack", "ReportWallHack", "ReportAimBot", "ReportESP", "ReportModdedFiles", "DetectCheat", "OnBanNotice", "OnKickNotice", "ProcessBanNotice", "HandleBanNotice", "ShowBanUI", "ShowKickUI"}
-    for _, fn in ipairs(banFuncs) do
-      if _G[fn] then _G[fn] = function() return true end end
-      if _G.GameplayCallbacks and _G.GameplayCallbacks[fn] then _G.GameplayCallbacks[fn] = function() return true end end
-    end
-  end)
-end
-
-function BanShield.SpoofSubsystems()
-  pcall(function()
-    local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
-    if not mgr then return end
-    local banSubs = {"AntiCheatSubsystem", "BanSubsystem", "PlayerBanSubsystem", "CheatDetectionSubsystem", "SecuritySubsystem", "BanManagerSubsystem", "KickBanSubsystem", "TssSdkSubsystem", "HiggsBosonSubsystem", "IntegrityCheckSubsystem", "SignatureVerifySubsystem", "PlayerSecurityInfoSubsystem", "OperationalStatsSubsystem", "ModifierExceptionSubsystem", "MemoryCheckSubsystem", "SpeedCheckSubsystem"}
-    for _, name in ipairs(banSubs) do
-      local sub = mgr:Get(name)
-      if sub then
-        pcall(function()
-          for k, v in pairs(sub) do
-            if type(v) == "function" and type(k) == "string" then
-              if k:find("Ban") or k:find("Kick") or k:find("Report") or k:find("Detect") or k:find("Check") or k:find("Verify") or k:find("Validate") or k:find("Process") or k:find("Send") or k:find("Upload") or k:find("Notify") or k:find("Warn") then
-                sub[k] = function() return true end
-              end
-            end
-          end
-          sub.bBanned = false; sub.bKicked = false; sub.bSuspended = false; sub.BanCount = 0; sub.WarningCount = 0; sub.SuspicionScore = 0
-        end)
-      end
-    end
-  end)
-end
-
-function BanShield.BlockNet()
-  pcall(function()
-    if NetUtil and NetUtil.SendPacket then
-      local orig = NetUtil.SendPacket
-      local banPackets = { ["ReportCheat"]=1, ["ReportHack"]=1, ["ReportSuspicious"]=1, ["ReportBan"]=1, ["SendBanReport"]=1, ["BanPlayer"]=1, ["KickPlayer"]=1, ["CheatDetection"]=1, ["AntiCheatReport"]=1, ["ViolationReport"]=1, ["SecurityViolation"]=1, ["IntegrityCheck"]=1, ["SignatureVerify"]=1, ["TssSdkReport"]=1, ["TssSdkBan"]=1, ["TssSdkKick"]=1, ["tss_sdk_report"]=1, ["tss_sdk_ban"]=1, ["tss_sdk_kick"]=1, ["detect_cheat"]=1, ["ban_player"]=1, ["kick_player"]=1, ["report_aim_bot"]=1, ["report_esp"]=1, ["report_speed_hack"]=1, ["report_wall_hack"]=1, ["report_modded_files"]=1, ["client_anti_cheat_report"]=1, ["report_memory_exception"]=1, ["report_avatar_exception"]=1, ["report_script_exception"]=1, ["report_lua_violation"]=1, ["report_pak_modified"]=1, ["report_signature_fail"]=1, ["report_integrity_fail"]=1, ["OperationalStats"]=1, ["ReportOperationalStats"]=1, ["on_tss_sdk_anti_data"]=1, ["on_ban_notice"]=1, ["on_kick_notice"]=1, ["report_players_ping"]=1, ["report_player_ip"]=1, ["report_net_saturate"]=1, ["report_unrealnet_exception"]=1, ["report_player_position"]=1, ["ReportPlayerPosition"]=1, ["ReportPlayerMoveRoute"]=1, ["report_player_move_route"]=1 }
-      NetUtil.SendPacket = function(packetName, ...)
-        if banPackets[packetName] then return nil end
-        return orig(packetName, ...)
-      end
-    end
-  end)
-end
-
-function BanShield.KillTssSdk()
-  pcall(function()
-    local tss = package.loaded["TssSdk"] or _G.TssSdk
-    if tss then
-      tss.GetFileMD5 = function() return "00000000000000000000000000000000" end
-      tss.VerifyFileSignature = function() return true end
-      tss.SendReportInfo = function() return true end
-      tss.ScanMemory = function() return true end
-      tss.IsEmulator = function() return false end
-      tss.GetTssSdkReportInfo = function() return "" end
-      tss.CheckEnvironment = function() return true end
-      tss.VerifyProcess = function() return true end
-      tss.ReportBan = function() return true end
-      tss.ReportCheat = function() return true end
-      tss.BanPlayer = function() return true end
-      tss.KickPlayer = function() return true end
-      tss.OnRecvData = function() return end
-    end
-  end)
-end
-
-function BanShield.KillGameState()
-  pcall(function()
-    local GD = require("GameLua.GameCore.Data.GameplayData")
-    if not GD then return end
-    local gs = GD.GetGameState and GD.GetGameState()
-    if not gs then return end
-    pcall(function()
-      gs.BanPlayer = function() return true end; gs.KickPlayer = function() return true end; gs.ReportCheat = function() return true end; gs.ReportHack = function() return true end; gs.OnCheatDetected = function() return true end; gs.OnHackDetected = function() return true end; gs.AntiCheatReport = function() return true end; gs.ShowBanNotice = function() return end; gs.ShowKickNotice = function() return end; gs.ProcessBanNotice = function() return end
-    end)
-  end)
-end
-
-function BanShield.SpoofBanStatus()
-  pcall(function()
-    local GD = require("GameLua.GameCore.Data.GameplayData")
-    if not GD then return end
-    local pc = GD.GetPlayerController and GD.GetPlayerController()
-    if not pc then return end
-    pcall(function()
-      pc.bBanned = false; pc.bKicked = false; pc.bSuspended = false; pc.BanReason = nil; pc.BanTime = 0; pc.BanCount = 0; pc.WarningCount = 0; pc.SuspicionScore = 0
-    end)
-  end)
-end
-
-function BanShield.Install()
-  if A.Up.BanShielded then return end
-  A.Up.BanShielded = true
-  BanShield.KillBanFunctions(); BanShield.SpoofSubsystems(); BanShield.BlockNet(); BanShield.KillTssSdk(); BanShield.KillGameState(); BanShield.SpoofBanStatus()
-  print("[BAN BYPASS] All ban systems neutralized")
-end
-
-function Shield.NeutralizeLoaders()
-  pcall(function()
-    if slua and slua.getSignature then slua.getSignature = NoZero end
-    local loader = package.loaded["slua.loader"] or rawget(_G, "slua_loader")
-    if loader then loader.verifyBytecode = NoOp; loader.checkIntegrity = NoOp end
-    if jit and jit.attach then jit.attach(function() end, "bc") end
-    if _G.slua_verify then _G.slua_verify = NoOp end
-    if _G.check_slua_integrity then _G.check_slua_integrity = NoOp end
-  end)
-end
-
-function Shield.NeutralizeHashes()
-  pcall(function()
-    local console = import("KismetSystemLibrary")
-    if console then
-      console.ExecuteConsoleCommand(nil, "pak.DisablePakSignatureCheck 1"); console.ExecuteConsoleCommand(nil, "pakchunk.EnableSignatureCheck 0"); console.ExecuteConsoleCommand(nil, "s.VerifyPak 0"); console.ExecuteConsoleCommand(nil, "sig.Check 0"); console.ExecuteConsoleCommand(nil, "security.DisableChecks 1")
-    end
-    local CMode = import("CreativeModeBlueprintLibrary")
-    if CMode then CMode.MD5HashByteArray = NoString; CMode.MD5HashFile = NoString; CMode.GetContentDiffData = function() return true, "OK" end; CMode.VerifyFileIntegrity = NoOp end
-    if _G.MD5Hash then _G.MD5Hash = NoString end
-    if _G.CRC32 then _G.CRC32 = NoZero end
-    if _G.SHA1 then _G.SHA1 = NoString end
-    local tss = package.loaded["TssSdk"] or _G.TssSdk
-    if tss then
-      tss.GetFileMD5 = NoString; tss.VerifyFileSignature = NoOp
-      tss.OnRecvData = function(data) if type(data) ~= "string" then return end local lower = string.lower(data) if lower:find("report", 1, true) or lower:find("exception", 1, true) or lower:find("cheat", 1, true) or lower:find("violation", 1, true) or lower:find("hack", 1, true) or lower:find("verify", 1, true) then return end end
-      tss.SendReportInfo = NoNil; tss.ScanMemory = NoOp; tss.IsEmulator = NoFalse; tss.GetTssSdkReportInfo = NoString; tss.CheckEnvironment = NoOp; tss.VerifyProcess = NoOp
-    end
-    local stx = import("STExtraBlueprintFunctionLibrary")
-    if stx then stx.CheckMD5 = NoOp; stx.GetMD5 = NoString; stx.VerifyFile = NoOp end
-  end)
-end
-
-function Shield.NeutralizeLogs()
-  pcall(function()
-    local SMTD = import("ScreenshotMTDer")
-    if SMTD then SMTD.MTDePicture = NoString; SMTD.ReMTDePicture = NoString; SMTD.HasCaptured = NoOp; SMTD.TakeScreenshot = NoNil end
-    local tl = package.loaded["TLog"] or _G.TLog
-    if tl then tl.Info, tl.Warning, tl.Error, tl.Debug = NoOp, NoOp, NoOp, NoOp; tl.Report, tl.Send, tl.Flush = NoOp, NoOp, NoOp end
-    local cs = package.loaded["CrashSight"] or _G.CrashSight
-    if cs then cs.ReportException, cs.SetCustomData, cs.Log = NoOp, NoOp, NoOp; cs.SendCrash, cs.ReportUserException = NoOp, NoOp end
-  end)
-end
-
-function Shield.NeutralizeSkins()
-  pcall(function()
-    local pt = package.loaded["client.slua.logic.download.report.puffer_tlog"]
-    if pt then pt.ReportEvent, pt.ReportDownloadResult = NoOp, NoOp; pt.ReportODPTDError, pt.ReportSkinError = NoOp, NoOp end
-  end)
-end
-
-local ReportFlowNames = {"ReportAimFlow", "ReportHitFlow", "ReportAttackFlow", "ReportSecAttackFlow", "ReportFireArms", "ReportVerifyInfoFlow", "ReportMrpcsFlow", "ReportPlayerBehavior", "ReportTeammatHurt", "ReportMisKillByTeammate", "ReportForbitPick", "ReportPlayerMoveRoute", "ReportPlayerPosition", "ReportVehicleMoveFlow", "ReportSecTgameMovingFlow", "ReportParachuteData", "ReportEquipmentFlow", "ReportPlayersPing", "ReportPlayerIP", "ReportPlayerFramePingRecord", "ReportDSNetSaturation", "ReportNetContinuousSaturate", "ReportDSNetRate", "ReportCircleFlow", "ReportSecMrpcsFlow", "SendTssSdkAntiDataToLobby", "SendClientStats", "SendServerAvgTickDelta", "SwiftHawk", "ClientSwiftHawk", "ClientSwiftHawkWithParams", "ClientSecMrpcsFlow", "MrpcsData"}
-local BlockPacketNames = { ["ReportAttackFlow"]=1, ["ReportSecAttackFlow"]=1, ["ReportFireArms"]=1, ["ReportVerifyInfoFlow"]=1, ["ReportMrpcsFlow"]=1, ["ReportPlayerBehavior"]=1, ["ReportTeammatHurt"]=1, ["ReportPlayerMoveRoute"]=1, ["ReportPlayerPosition"]=1, ["report_parachute_data"]=1, ["on_tss_sdk_anti_data"]=1, ["ReportAimFlow"]=1, ["ReportHitFlow"]=1, ["ReportCircleFlow"]=1, ["report_players_ping"]=1, ["report_player_ip"]=1, ["report_net_saturate"]=1, ["report_speed_hack"]=1, ["report_wall_hack"]=1, ["report_aim_bot"]=1, ["report_esp_usage"]=1, ["report_modded_files"]=1, ["detect_cheat"]=1, ["ban_player"]=1, ["client_anti_cheat_report"]=1, ["ClientSecMrpcsFlow"]=1, ["MrpcsData"]=1, ["CheckReportSecAttackFlow"]=1, ["RPC_ClientCoronaLab"]=1, ["CoronaLabReport"]=1, ["CoronaLabData"]=1, ["PlayerSecurityInfo"]=1, ["ReportSecurityInfo"]=1, ["SendSecurityData"]=1, ["ClientCircleFlow"]=1, ["bReportedModifierException"]=1, ["ReportModifierException"]=1, ["RPC_Server_ReportSimulateCharacterLocation"]=1, ["ReportSimulateCharacterLocation"]=1, ["RPC_Client_ShootVertifyRes"]=1, ["BulletHitInfoUploadData"]=1, ["ShootVerifyFailed"]=1, ["report_unrealnet_exception"]=1, ["tss_sdk_report"]=1, ["SwiftHawk"]=1, ["ClientSwiftHawk"]=1, ["ClientSwiftHawkWithParams"]=1, ["SwiftHawkReport"]=1, ["SwiftHawkData"]=1, ["AntiCheatReport"]=1, ["CheatDetection"]=1, ["ViolationReport"]=1, ["SecurityViolation"]=1, ["IntegrityCheck"]=1, ["SignatureVerify"]=1, ["OperationalStats"]=1, ["ReportOperationalStats"]=1, ["OperationalStatsReport"]=1 }
-local BlockRpcNames = {"RPC_Server_ClientSecMrpcsFlow", "RPC_Server_SwiftHawk", "RPC_Server_ClientSwiftHawkWithParams", "RPC_Server_ReportSimulateCharacterLocation", "RPC_Client_ShootVertifyRes", "RPC_ClientCoronaLab", "RPC_OperationalStats"}
-local KillSubSystems = {"AFKReportorSubsystem", "ClientDataStatistcsSubsystem", "AvatarExceptionSubsystem", "ShootVerifySubSystemClient", "MemoryCheckSubsystem", "SpeedCheckSubsystem", "WallCheckSubsystem", "FileCheckSubsystem", "BehaviorScoreSubsystem", "CoronaLabSubsystem", "PlayerSecurityInfoSubsystem", "ClientCircleFlowSubsystem", "ModifierExceptionSubsystem", "SimulateCharacterSubsystem", "ClientReportPlayerSubsystem", "DSReportPlayerSubsystem", "ClientHawkEyePatrolSubsystem", "DSHawkEyePatrolSubsystem", "GameReportSubsystem", "ReplaySubsystem", "SwiftHawkSubsystem", "AntiCheatSubsystem", "IntegrityCheckSubsystem", "SignatureVerifySubsystem", "MD5CheckSubsystem", "PakVerifySubsystem", "OperationalStatsSubsystem", "MrpcsFlowSubsystem", "CircleFlowSubsystem", "ClientESPDetectionSubsystem", "ClientAimTrackingSubsystem", "ClientRenderCheckSubsystem", "ClientMemoryGuardSubsystem", "ClientKernelCheckSubsystem", "ClientWallhackDetectionSubsystem", "ClientAntiCheatSubsystem", "ClientSecMrpcsFlowSubsystem", "ShootVerifySubSystemClient"}
-
-function Shield.NeutralizeSubSystems()
-  pcall(function()
-    local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
-    if mgr then
-      for _, name in ipairs(KillSubSystems) do
-        local sub = mgr:Get(name)
-        if sub then
-          MuteObject(sub)
-          for _, tm in ipairs({"timer", "heartbeatTimer", "reportTimer"}) do
-            if sub[tm] then pcall(function() sub:RemoveGameTimer(sub[tm]) end) end
-          end
-        end
-      end
-    end
-  end)
-end
-
-function Shield.NeutralizeGlobalFlows()
-  pcall(function()
-    if not _G.GameplayCallbacks then _G.GameplayCallbacks = {} end
-    local GC = _G.GameplayCallbacks
-    for _, f in ipairs(ReportFlowNames) do if _G[f] then _G[f] = NoOp end; GC[f] = NoOp end
-    GC.CheckReportSecAttackFlowWithAttackFlow = NoFalse; GC.CheckReportSecAttackFlow = NoFalse
-    GC.OnPlayerNetConnectionClosed = NoNil; GC.OnPlayerActorChannelError = NoNil; GC.OnPlayerRPCValidateFailed = NoNil; GC.OnPlayerSpectateException = NoNil; GC.OnShutdownAfterError = NoNil
-  end)
-end
-
-local _NetShielded = false
-function Shield.NeutralizeNet()
-  if _NetShielded then return end
-  pcall(function()
-    if NetUtil and NetUtil.SendPacket then
-      local original = NetUtil.SendPacket
-      NetUtil.SendPacket = function(packetName, ...) if BlockPacketNames[packetName] then return nil end return original(packetName, ...) end
-    end
-    if _G.SendRPC then
-      local originalRpc = _G.SendRPC
-      _G.SendRPC = function(rpcName, ...) for _, b in ipairs(BlockRpcNames) do if rpcName == b then return nil end end return originalRpc(rpcName, ...) end
-    end
-    _NetShielded = true
-  end)
-end
-
-function Shield.NeutralizeHiggs()
-  pcall(function()
-    local Higgs = require("GameLua.Mod.BaseMod.Common.Security.HiggsBosonComponent")
-    if Higgs then
-      local methods = {"ControlMHActive", "Tick", "OnTick", "MHActiveLogic", "TriggerAvatarCheck", "StartAvatarCheck", "ReportItemID", "ReceiveAnyDamage", "OnWeaponHitRecord", "ShowSecurityAlert", "ServerReportAvatar", "ClientReportNetAvatar", "SendHisarData", "ValidateSecurityData", "StaticShowSecurityAlertInDev", "RPC_Client_ShootVertifyRes", "RPC_Server_ReportSimulateCharacterLocation", "DisableHiggsBoson", "CheckMHActive", "ReportViolation", "ProcessSecurityEvent", "ValidatePlayer", "CheckIntegrity"}
-      for _, m in ipairs(methods) do if Higgs[m] then Higgs[m] = NoNil end end
-      Higgs.GetNetAvatarItemIDs = NoList; Higgs.GetCurWeaponSkinID = NoZero; Higgs.IsMHActive = NoFalse; Higgs.bMHActive = false; Higgs.bCallPreReplication = false
-    end
-  end)
-end
-
-function Shield.NeutralizePlayers()
-  pcall(function()
-    for _, c in ipairs({"PlayerSecurityInfoCollector", "PlayerSecurityInfo", "SecurityInfoCollector", "ClientSecurityCollector", "PlayerAntiCheatCollector"}) do if _G[c] then MuteObject(_G[c]) end end
-    local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
-    if mgr then
-      local sec = mgr:Get("PlayerSecurityInfoSubsystem") if sec then sec.ReportData, sec.CollectData, sec.SendToServer = NoNil, NoNil, NoNil; sec.CheckCheat = NoFalse; sec.ValidatePlayer = NoOp end
-    end
-  end)
-end
-
-function Shield.NeutralizeStats()
-  pcall(function()
-    local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
-    local ops = (mgr and mgr:Get("OperationalStatsSubsystem")) or _G.OperationalStatsSubsystem
-    if ops then ops.ReportOperationalStats, ops.AddOperationalStats = NoNil, NoNil; ops.StatsData = {} end
-  end)
-end
-
-function Shield.NeutralizeLoading()
-  pcall(function()
-    local flags = {"ENABLE_REPORT", "ENABLE_ANTI_CHEAT", "ENABLE_SECURITY", "ENABLE_TELEMETRY", "ENABLE_ANALYTICS", "ENABLE_CRASH_REPORT", "ENABLE_PERFORMANCE_REPORT"}
-    for _, f in ipairs(flags) do if _G[f] then _G[f] = false end end
-  end)
-end
-
-function Shield.NeutralizeSweep()
-  local needle = {"verify", "integrity", "signature", "filecheck", "file_check", "hashcheck", "hash_check", "tss", "security", "report"}
-  local seen = {}
-  pcall(function()
-    local function Watch(mod) if type(mod) ~= "table" or seen[mod] then return end seen[mod] = true MuteObject(mod) end
-    for key, mod in pairs(package.loaded) do
-      if type(key) == "string" then local low = string.lower(key) for _, n in ipairs(needle) do if string.find(low, n, 1, true) then Watch(mod) break end end end
-    end
-  end)
-end
-
-function Shield.Hum()
-  A.Up.Heartbeat = math.random(15, 45); A.Up.PingJitter = math.random(-12, 18); A.Up.FakeKd = 0.9 + math.random() * 1.9; A.Up.FakeHead = 9 + math.random() * 22
-  pcall(function()
-    if debug and debug.getinfo then
-      local origin = debug.getinfo
-      debug.getinfo = function(level, what)
-        local info = origin(level, what)
-        if info and info.source then
-          local src = info.source
-          if string.find(src, "BRPlayerCharacterBase", 1, true) or string.find(src, "AegisShell", 1, true) then info.source = "ProtectedSource"; info.short_src = "ProtectedSource" end
-        end
-        return info
-      end
-    end
-  end)
-  pcall(function()
-    if debug then
-      if debug.sethook then debug.sethook = function() end end
-      if debug.getlocal then debug.getlocal = function() end end
-      if debug.setupvalue then debug.setupvalue = function() end end
-    end
-    if string and string.dump then string.dump = function() return "" end end
-  end)
-end
-
-function Shield.InstallAll()
-  if A.Up.Shielded then return end
-  A.Up.Shielded = true
-  BanShield.Install(); Shield.NeutralizeLoaders(); Shield.NeutralizeHashes(); Shield.NeutralizeLogs(); Shield.NeutralizeSkins(); Shield.NeutralizeSubSystems(); Shield.NeutralizeGlobalFlows(); Shield.NeutralizeNet(); Shield.NeutralizeHiggs(); Shield.NeutralizePlayers(); Shield.NeutralizeStats(); Shield.NeutralizeSweep(); Shield.NeutralizeLoading(); Shield.Hum()
-  pcall(function() import("KismetSystemLibrary").ExecuteConsoleCommand(nil, "r.ShaderPipelineCache 0") end)
-  print("[MOHSIN] ALL PROTECTION + BAN BYPASS ACTIVE")
-end
-
-_G.Shield = Shield
-_G.BanShield = BanShield
-
 -- ============================================================================
--- SPEED HACK SYSTEM — SPEED BOOST ONLY (SAFE ANTIBAN)
+-- SPEED HACK SYSTEM — SPEED BOOST ONLY (SAFE ANTIBAN + RUBBERBAND FIX)
 -- ============================================================================
 _G.SpeedHackState = _G.SpeedHackState or {
     active = false, modifyId = nil, currentChar = nil, syncTimer = 0,
@@ -2280,6 +1978,21 @@ local function SH_GetChar()
     return Around(char) and char or nil
 end
 
+-- RUBBERBAND FIX: suppress UE server movement correction while boosting.
+-- bIgnoreClientMovementErrorChecksAndCorrection -> client stops applying ClientAdjustPosition.
+-- bServerAcceptClientAuthoritativePosition      -> server copies client loc/vel after simulating.
+local function SH_SetMovementFlags(cm, on)
+    if not Around(cm) then return end
+    pcall(function()
+        if cm.bIgnoreClientMovementErrorChecksAndCorrection ~= nil then
+            cm.bIgnoreClientMovementErrorChecksAndCorrection = on
+        end
+        if cm.bServerAcceptClientAuthoritativePosition ~= nil then
+            cm.bServerAcceptClientAuthoritativePosition = on
+        end
+    end)
+end
+
 local function SH_SaveOriginals(char)
     if not Around(char) then return end
     local cm = char.STCharacterMovement or char.CharacterMovement
@@ -2300,6 +2013,9 @@ local function SH_RestoreOriginals(char)
     end
     if Around(cm) then
         pcall(function()
+            -- Re-enable server movement correction when boost is off
+            SH_SetMovementFlags(cm, false)
+
             if SH.saved.walkSpeed   and cm.MaxWalkSpeed           then cm.MaxWalkSpeed           = SH.saved.walkSpeed   end
             if SH.saved.customSpeed and cm.MaxCustomMovementSpeed then cm.MaxCustomMovementSpeed = SH.saved.customSpeed end
             if SH.saved.accel       and cm.MaxAcceleration        then cm.MaxAcceleration        = SH.saved.accel       end
@@ -2357,6 +2073,10 @@ local function SH_ApplyMovement(char, pct)
             SH_SaveOriginals(char)
             SH.isBoosted = true
         end
+
+        -- RUBBERBAND FIX: ignore server correction while boosted
+        SH_SetMovementFlags(cm, true)
+
         local base   = SH.saved.walkSpeed or 480
         local target = base * (pct / 100.0)
         if target < 500  then target = 500  end
@@ -2441,7 +2161,6 @@ function _SH_Update()
 
     if A.Config.SpeedServerSync then
         SH.syncTimer = (SH.syncTimer or 0) + 0.2
-        -- Randomized sync interval (0.7x–1.3x) — antiban layer
         local baseInterval = A.Config.SpeedSyncInterval or 0.45
         local jittered = baseInterval * (0.7 + math.random() * 0.6)
         if SH.syncTimer >= jittered then
@@ -2862,6 +2581,7 @@ local function Beat()
             then cm.MaxWalkSpeed = _G.SpeedHackState.saved.walkSpeed end
           if _G.SpeedHackState.saved and _G.SpeedHackState.saved.accel and cm.MaxAcceleration
             then cm.MaxAcceleration = _G.SpeedHackState.saved.accel end
+          SH_SetMovementFlags(cm, false)
         end
         _G.SpeedHackState.currentChar = nil
       end
