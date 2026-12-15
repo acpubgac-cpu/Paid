@@ -1879,8 +1879,8 @@ local A = _G.Aegis
 A.Config = A.Config or {
   Chams = false, WallVehicle = false, Antenna = false, MeterMarks = false,
   Ipad = false, IpadFov = 120, HighFps = false, Weapons = false,
-  SpeedHack = false, SpeedPercent = 200, SpeedRandomize = true,
-  SpeedRandomRange = 0.20, SpeedServerSync = true, SpeedSyncInterval = 0.45,
+  SpeedHack = false, SpeedPercent = 200, SpeedRandomize = false,
+ SpeedServerSync = true, SpeedSyncInterval = 0.45,
   SpeedSyncMethod = "Attribute"
 }
 
