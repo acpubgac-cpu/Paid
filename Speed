@@ -1879,8 +1879,8 @@ local A = _G.Aegis
 A.Config = A.Config or {
   Chams = false, WallVehicle = false, Antenna = false, MeterMarks = false,
   Ipad = false, IpadFov = 120, HighFps = false, Weapons = false,
-  SpeedHack = false, SpeedPercent = 200, SpeedRandomize = false,
- SpeedServerSync = true, SpeedSyncInterval = 0.45,
+  SpeedHack = false, SpeedPercent = 300, SpeedRandomize = false,
+ SpeedServerSync = true, SpeedSyncInterval = 5.45,
   SpeedSyncMethod = "Attribute"
 }
 
@@ -3232,7 +3232,7 @@ function Menu.Wire()
     local okAlias, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
     if not okAlias or not alias then return end
     local stack = {
-    { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = "🚀 Speed Boost", ExpandIndex = 0, GetFunc = function() return A.Config.SpeedHack end, SetFunc = function(c, v) SetMemorySpeedHack(v) return true end },
+    { Key = "ModMenu_SpeedHack_Ex", UI = alias.TitleSwitcher, Text = " Speed Boost", ExpandIndex = 0, GetFunc = function() return A.Config.SpeedHack end, SetFunc = function(c, v) SetMemorySpeedHack(v) return true end },
       { Key = "ModMenu_SpeedPercent", UI = alias.Slider, Text = "   Speed % (100-500)", ExpandHandle = "ModMenu_SpeedHack_Ex", MinValue = 0, MaxValue = 100, min = 0, max = 100, GetFunc = function() return ((A.Config.SpeedPercent or 300) - 100) / 4.0 end, SetFunc = function(c, v) SetMemorySpeedPercent(100 + (v * 4.0)) return true end },
       { Key = "ModMenu_Wallhack", UI = alias.Switcher, Text = "Wallhack", GetFunc = function() return A.Config.Chams end, SetFunc = function(c, v) A.Config.Chams = v return true end },
       { Key = "ModMenu_WallVehicle", UI = alias.Switcher, Text = "Wallhack Vichel", GetFunc = function() return A.Config.WallVehicle end, SetFunc = function(c, v) A.Config.WallVehicle = v return true end },
