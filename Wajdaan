@@ -1,12 +1,33 @@
 -- ============================================================================
--- STANDALONE SPEED HACK — SOKU EXTRACT
--- No authentication required. Runs immediately on load.
--- Includes: Speed Boost (toggle + slider), floating toggle button,
---           Settings menu injection, anti-flag stealth layer.
+-- WAJDAAN STANDALONE — FIXED LIFECYCLE + SHIELD + SPEED
+-- Drop-in replacement for the bottom extract. No auth gate.
+-- Fixes:
+--   1. Floating speed button re-hooks every match.
+--   2. UMG SOKU toggle button rebuilds on every match.
+--   3. Settings ModMenu re-injects on every match entry.
+--   4. Speed hack runs on a PC-owned timer, survives match transitions.
+--   5. Shield (ban/report evasion) installs unconditionally and refreshes net
+--      hooks and subsystem mutes on every match.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
--- FALLBACK STUBS (only used if not provided by the framework)
+-- GLOBAL STATE + CONFIG DEFAULTS
+-- ----------------------------------------------------------------------------
+A = A or {}
+A.Config = A.Config or {}
+A.Up = A.Up or { Pulse = 0, TrackedMarks = {}, Targets = {} }
+A.Up.Pulse = A.Up.Pulse or 0
+
+if A.Config.SpeedHack        == nil then A.Config.SpeedHack        = false end
+if A.Config.SpeedPercent     == nil then A.Config.SpeedPercent     = 300   end
+if A.Config.SpeedRandomize   == nil then A.Config.SpeedRandomize   = true  end
+if A.Config.SpeedRandomRange == nil then A.Config.SpeedRandomRange = 0.20  end
+if A.Config.SpeedServerSync  == nil then A.Config.SpeedServerSync  = true  end
+if A.Config.SpeedSyncInterval== nil then A.Config.SpeedSyncInterval= 0.45  end
+if A.Config.SpeedStealthCap  == nil then A.Config.SpeedStealthCap  = 420   end
+
+-- ----------------------------------------------------------------------------
+-- FALLBACK HELPERS
 -- ----------------------------------------------------------------------------
 if not _G.Around then
     _G.Around = function(o) return o ~= nil end
@@ -26,32 +47,386 @@ end
 
 if not _G.GetCurrentPC then
     _G.GetCurrentPC = function()
-        local ok, GD = pcall(require, "GameLua.GameCore.Data.GameplayData")
-        if ok and GD and GD.GetPlayerController then
-            return GD.GetPlayerController()
+        local ok, pc = pcall(function()
+            if slua_GameFrontendHUD then
+                return slua_GameFrontendHUD:GetPlayerController()
+            end
+        end)
+        if ok and Around(pc) then return pc end
+        local ok2, GD = pcall(require, "GameLua.GameCore.Data.GameplayData")
+        if ok2 and GD and GD.GetPlayerController then
+            local ok3, pc2 = pcall(GD.GetPlayerController)
+            if ok3 and Around(pc2) then return pc2 end
         end
         return nil
     end
 end
 
 -- ----------------------------------------------------------------------------
--- CONFIG DEFAULTS (anti-flag ON by default)
+-- SHIELD — consolidated ban/report evasion (no auth gate)
 -- ----------------------------------------------------------------------------
-A            = A or {}
-A.Config     = A.Config or {}
-A.Up         = A.Up or { Pulse = 0, TrackedMarks = {}, Targets = {} }
-A.Up.Pulse   = A.Up.Pulse or 0
+local Shield = {}
+local BanShield = {}
+_G.Shield = Shield
+_G.BanShield = BanShield
 
-if A.Config.SpeedHack        == nil then A.Config.SpeedHack        = false end
-if A.Config.SpeedPercent     == nil then A.Config.SpeedPercent     = 300   end
-if A.Config.SpeedRandomize   == nil then A.Config.SpeedRandomize   = true  end
-if A.Config.SpeedRandomRange == nil then A.Config.SpeedRandomRange = 0.20  end
-if A.Config.SpeedServerSync  == nil then A.Config.SpeedServerSync  = true  end
-if A.Config.SpeedSyncInterval== nil then A.Config.SpeedSyncInterval= 0.45  end
-if A.Config.SpeedStealthCap  == nil then A.Config.SpeedStealthCap  = 420   end
+local _NoOp   = function() return true end
+local _NoFalse= function() return false end
+local _NoZero = function() return 0 end
+local _NoNil  = function() return nil end
+local _NoList = function() return {} end
+local _NoStr  = function() return "" end
+
+local function _MuteObject(obj)
+    if type(obj) ~= "table" then return end
+    for k, v in pairs(obj) do
+        if type(v) == "function" and type(k) == "string" then
+            local low = string.lower(k)
+            if low:find("report") or low:find("send") or low:find("upload")
+               or low:find("verify") or low:find("check") or low:find("validate")
+               or low:find("scan") or low:find("detect") or low:find("collect")
+               or low:find("flow") or low:find("heartbeat") or low:find("record")
+               or low:find("trace") or low:find("replay") or low:find("save") then
+                pcall(function() obj[k] = _NoOp end)
+            end
+        end
+    end
+end
+
+function BanShield.KillBanFunctions()
+    pcall(function()
+        local banFuncs = {"BanPlayer","BanUser","ReportBan","SendBanReport",
+            "DetectBan","CheckBan","ValidateBan","ProcessBan","BanKick",
+            "KickPlayer","ForceLogout","DisconnectPlayer","ReportSuspicious",
+            "ReportCheat","ReportHack","OnCheatDetected","OnHackDetected",
+            "OnViolationDetected","AntiCheatReport","CheatDetection",
+            "ViolationReport","SecurityViolation","IntegrityCheck",
+            "SignatureVerify","TssSdkReport","TssSdkBan","TssSdkKick",
+            "ReportModifierException","ReportMemoryException",
+            "ReportAvatarException","ReportSpeedHack","ReportWallHack",
+            "ReportAimBot","ReportESP","ReportModdedFiles","DetectCheat",
+            "OnBanNotice","OnKickNotice","ProcessBanNotice","HandleBanNotice",
+            "ShowBanUI","ShowKickUI"}
+        for _, fn in ipairs(banFuncs) do
+            if _G[fn] then _G[fn] = _NoOp end
+            if _G.GameplayCallbacks and _G.GameplayCallbacks[fn] then
+                _G.GameplayCallbacks[fn] = _NoOp
+            end
+        end
+    end)
+end
+
+function BanShield.SpoofSubsystems()
+    pcall(function()
+        local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
+        if not mgr then return end
+        local names = {"AntiCheatSubsystem","BanSubsystem","PlayerBanSubsystem",
+            "CheatDetectionSubsystem","SecuritySubsystem","BanManagerSubsystem",
+            "KickBanSubsystem","TssSdkSubsystem","HiggsBosonSubsystem",
+            "IntegrityCheckSubsystem","SignatureVerifySubsystem",
+            "PlayerSecurityInfoSubsystem","OperationalStatsSubsystem",
+            "ModifierExceptionSubsystem","MemoryCheckSubsystem",
+            "SpeedCheckSubsystem"}
+        for _, name in ipairs(names) do
+            local sub = mgr:Get(name)
+            if sub then
+                pcall(function()
+                    _MuteObject(sub)
+                    sub.bBanned = false
+                    sub.bKicked = false
+                    sub.bSuspended = false
+                    sub.BanCount = 0
+                    sub.WarningCount = 0
+                    sub.SuspicionScore = 0
+                end)
+            end
+        end
+    end)
+end
+
+function BanShield.KillTssSdk()
+    pcall(function()
+        local tss = package.loaded["TssSdk"] or _G.TssSdk
+        if not tss then return end
+        tss.GetFileMD5        = _NoStr
+        tss.VerifyFileSignature = _NoOp
+        tss.SendReportInfo    = _NoNil
+        tss.ScanMemory        = _NoOp
+        tss.IsEmulator        = _NoFalse
+        tss.GetTssSdkReportInfo = _NoStr
+        tss.CheckEnvironment  = _NoOp
+        tss.VerifyProcess     = _NoOp
+        tss.ReportBan         = _NoOp
+        tss.ReportCheat       = _NoOp
+        tss.BanPlayer         = _NoOp
+        tss.KickPlayer        = _NoOp
+        tss.OnRecvData        = function() return end
+    end)
+end
+
+-- Consolidated blocked packet set (ban + report flows)
+local BlockedPackets = {
+    ["ReportCheat"]=1, ["ReportHack"]=1, ["ReportSuspicious"]=1,
+    ["ReportBan"]=1, ["SendBanReport"]=1, ["BanPlayer"]=1, ["KickPlayer"]=1,
+    ["CheatDetection"]=1, ["AntiCheatReport"]=1, ["ViolationReport"]=1,
+    ["SecurityViolation"]=1, ["IntegrityCheck"]=1, ["SignatureVerify"]=1,
+    ["TssSdkReport"]=1, ["TssSdkBan"]=1, ["TssSdkKick"]=1,
+    ["tss_sdk_report"]=1, ["tss_sdk_ban"]=1, ["tss_sdk_kick"]=1,
+    ["detect_cheat"]=1, ["ban_player"]=1, ["kick_player"]=1,
+    ["report_aim_bot"]=1, ["report_esp"]=1, ["report_speed_hack"]=1,
+    ["report_wall_hack"]=1, ["report_modded_files"]=1,
+    ["client_anti_cheat_report"]=1, ["report_memory_exception"]=1,
+    ["report_avatar_exception"]=1, ["report_script_exception"]=1,
+    ["report_lua_violation"]=1, ["report_pak_modified"]=1,
+    ["report_signature_fail"]=1, ["report_integrity_fail"]=1,
+    ["OperationalStats"]=1, ["ReportOperationalStats"]=1,
+    ["on_tss_sdk_anti_data"]=1, ["on_ban_notice"]=1, ["on_kick_notice"]=1,
+    ["report_players_ping"]=1, ["report_player_ip"]=1,
+    ["report_net_saturate"]=1, ["report_unrealnet_exception"]=1,
+    ["report_player_position"]=1, ["ReportPlayerPosition"]=1,
+    ["ReportPlayerMoveRoute"]=1, ["report_player_move_route"]=1,
+    ["ReportAimFlow"]=1, ["ReportHitFlow"]=1, ["ReportAttackFlow"]=1,
+    ["ReportSecAttackFlow"]=1, ["ReportFireArms"]=1, ["ReportVerifyInfoFlow"]=1,
+    ["ReportMrpcsFlow"]=1, ["ReportPlayerBehavior"]=1, ["ReportTeammatHurt"]=1,
+    ["ReportMisKillByTeammate"]=1, ["ReportForbitPick"]=1,
+    ["ReportVehicleMoveFlow"]=1, ["ReportSecTgameMovingFlow"]=1,
+    ["ReportParachuteData"]=1, ["ReportEquipmentFlow"]=1,
+    ["ReportPlayerFramePingRecord"]=1, ["ReportDSNetSaturation"]=1,
+    ["ReportNetContinuousSaturate"]=1, ["ReportDSNetRate"]=1,
+    ["ReportCircleFlow"]=1, ["ReportSecMrpcsFlow"]=1,
+    ["SendTssSdkAntiDataToLobby"]=1, ["SendClientStats"]=1,
+    ["SendServerAvgTickDelta"]=1, ["SwiftHawk"]=1, ["ClientSwiftHawk"]=1,
+    ["ClientSwiftHawkWithParams"]=1, ["ClientSecMrpcsFlow"]=1,
+    ["MrpcsData"]=1, ["CheckReportSecAttackFlow"]=1,
+    ["RPC_ClientCoronaLab"]=1, ["CoronaLabReport"]=1, ["CoronaLabData"]=1,
+    ["PlayerSecurityInfo"]=1, ["ReportSecurityInfo"]=1, ["SendSecurityData"]=1,
+    ["ClientCircleFlow"]=1, ["bReportedModifierException"]=1,
+    ["ReportModifierException"]=1, ["ReportSimulateCharacterLocation"]=1,
+    ["RPC_Client_ShootVertifyRes"]=1, ["BulletHitInfoUploadData"]=1,
+    ["ShootVerifyFailed"]=1, ["AntiCheatReport"]=1,
+}
+
+local BlockedRpcs = {
+    "RPC_Server_ClientSecMrpcsFlow",
+    "RPC_Server_SwiftHawk",
+    "RPC_Server_ClientSwiftHawkWithParams",
+    "RPC_Server_ReportSimulateCharacterLocation",
+    "RPC_Client_ShootVertifyRes",
+    "RPC_Client_CoronaLab",
+    "RPC_OperationalStats",
+}
+
+function Shield.BlockNet()
+    pcall(function()
+        if not NetUtil or not NetUtil.SendPacket then return end
+        local current = NetUtil.SendPacket
+        -- If already wrapped, store the true original once
+        if not Shield._origSendPacket then
+            Shield._origSendPacket = current
+        end
+        -- Re-wrap if the engine replaced SendPacket under us
+        if current ~= Shield._wrappedSendPacket then
+            Shield._origSendPacket = current
+            Shield._wrappedSendPacket = function(packetName, ...)
+                if BlockedPackets[packetName] then return nil end
+                return Shield._origSendPacket(packetName, ...)
+            end
+            NetUtil.SendPacket = Shield._wrappedSendPacket
+        end
+    end)
+    pcall(function()
+        if not _G.SendRPC then return end
+        local current = _G.SendRPC
+        if not Shield._origSendRPC then
+            Shield._origSendRPC = current
+        end
+        if current ~= Shield._wrappedSendRPC then
+            Shield._origSendRPC = current
+            Shield._wrappedSendRPC = function(rpcName, ...)
+                for _, b in ipairs(BlockedRpcs) do
+                    if rpcName == b then return nil end
+                end
+                return Shield._origSendRPC(rpcName, ...)
+            end
+            _G.SendRPC = Shield._wrappedSendRPC
+        end
+    end)
+end
+
+function Shield.NeutralizeSubSystems()
+    pcall(function()
+        local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
+        if not mgr then return end
+        local names = {"AFKReportorSubsystem","ClientDataStatistcsSubsystem",
+            "AvatarExceptionSubsystem","ShootVerifySubSystemClient",
+            "MemoryCheckSubsystem","SpeedCheckSubsystem","WallCheckSubsystem",
+            "FileCheckSubsystem","BehaviorScoreSubsystem","CoronaLabSubsystem",
+            "PlayerSecurityInfoSubsystem","ClientCircleFlowSubsystem",
+            "ModifierExceptionSubsystem","SimulateCharacterSubsystem",
+            "ClientReportPlayerSubsystem","DSReportPlayerSubsystem",
+            "ClientHawkEyePatrolSubsystem","DSHawkEyePatrolSubsystem",
+            "GameReportSubsystem","ReplaySubsystem","SwiftHawkSubsystem",
+            "AntiCheatSubsystem","IntegrityCheckSubsystem",
+            "SignatureVerifySubsystem","MD5CheckSubsystem","PakVerifySubsystem",
+            "OperationalStatsSubsystem","MrpcsFlowSubsystem","CircleFlowSubsystem",
+            "ClientESPDetectionSubsystem","ClientAimTrackingSubsystem",
+            "ClientRenderCheckSubsystem","ClientMemoryGuardSubsystem",
+            "ClientKernelCheckSubsystem","ClientWallhackDetectionSubsystem",
+            "ClientAntiCheatSubsystem","ClientSecMrpcsFlowSubsystem"}
+        for _, name in ipairs(names) do
+            local sub = mgr:Get(name)
+            if sub then
+                pcall(function()
+                    _MuteObject(sub)
+                    for _, tm in ipairs({"timer","heartbeatTimer","reportTimer"}) do
+                        if sub[tm] then
+                            pcall(function() sub:RemoveGameTimer(sub[tm]) end)
+                        end
+                    end
+                end)
+            end
+        end
+    end)
+end
+
+function Shield.NeutralizeHiggs()
+    pcall(function()
+        local ok, Higgs = pcall(require, "GameLua.Mod.BaseMod.Common.Security.HiggsBosonComponent")
+        if not ok or not Higgs then return end
+        local methods = {"ControlMHActive","Tick","OnTick","MHActiveLogic",
+            "TriggerAvatarCheck","StartAvatarCheck","ReportItemID",
+            "ReceiveAnyDamage","OnWeaponHitRecord","ShowSecurityAlert",
+            "ServerReportAvatar","ClientReportNetAvatar","SendHisarData",
+            "ValidateSecurityData","StaticShowSecurityAlertInDev",
+            "RPC_Client_ShootVertifyRes",
+            "RPC_Server_ReportSimulateCharacterLocation",
+            "DisableHiggsBoson","CheckMHActive","ReportViolation",
+            "ProcessSecurityEvent","ValidatePlayer","CheckIntegrity"}
+        for _, m in ipairs(methods) do
+            if Higgs[m] then Higgs[m] = _NoNil end
+        end
+        Higgs.GetNetAvatarItemIDs = _NoList
+        Higgs.GetCurWeaponSkinID  = _NoZero
+        Higgs.IsMHActive          = _NoFalse
+        Higgs.bMHActive           = false
+        Higgs.bCallPreReplication = false
+    end)
+end
+
+function Shield.NeutralizeGlobalFlows()
+    pcall(function()
+        if not _G.GameplayCallbacks then _G.GameplayCallbacks = {} end
+        local GC = _G.GameplayCallbacks
+        local flows = {"ReportAimFlow","ReportHitFlow","ReportAttackFlow",
+            "ReportSecAttackFlow","ReportFireArms","ReportVerifyInfoFlow",
+            "ReportMrpcsFlow","ReportPlayerBehavior","ReportTeammatHurt",
+            "ReportMisKillByTeammate","ReportForbitPick",
+            "ReportPlayerMoveRoute","ReportPlayerPosition",
+            "ReportVehicleMoveFlow","ReportSecTgameMovingFlow",
+            "ReportParachuteData","ReportEquipmentFlow","ReportPlayersPing",
+            "ReportPlayerIP","ReportPlayerFramePingRecord",
+            "ReportDSNetSaturation","ReportNetContinuousSaturate",
+            "ReportDSNetRate","ReportCircleFlow","ReportSecMrpcsFlow",
+            "SendTssSdkAntiDataToLobby","SendClientStats",
+            "SendServerAvgTickDelta","SwiftHawk","ClientSwiftHawk",
+            "ClientSwiftHawkWithParams","ClientSecMrpcsFlow","MrpcsData"}
+        for _, f in ipairs(flows) do
+            if _G[f] then _G[f] = _NoOp end
+            GC[f] = _NoOp
+        end
+        GC.CheckReportSecAttackFlowWithAttackFlow = _NoFalse
+        GC.CheckReportSecAttackFlow = _NoFalse
+    end)
+end
+
+function Shield.NeutralizeTss()
+    pcall(function()
+        local tss = package.loaded["TssSdk"] or _G.TssSdk
+        if not tss then return end
+        tss.OnRecvData = function(data)
+            if type(data) ~= "string" then return end
+            local low = string.lower(data)
+            if low:find("report", 1, true) or low:find("exception", 1, true)
+               or low:find("cheat", 1, true) or low:find("violation", 1, true)
+               or low:find("hack", 1, true) or low:find("verify", 1, true) then
+                return
+            end
+        end
+        tss.GetFileMD5         = _NoStr
+        tss.VerifyFileSignature = _NoOp
+        tss.SendReportInfo     = _NoNil
+        tss.ScanMemory         = _NoOp
+        tss.IsEmulator         = _NoFalse
+        tss.GetTssSdkReportInfo = _NoStr
+        tss.CheckEnvironment   = _NoOp
+        tss.VerifyProcess      = _NoOp
+    end)
+end
+
+function Shield.Hum()
+    A.Up.Heartbeat = math.random(15, 45)
+    A.Up.PingJitter = math.random(-12, 18)
+    pcall(function()
+        if debug and debug.getinfo then
+            local origin = debug.getinfo
+            debug.getinfo = function(level, what)
+                local info = origin(level, what)
+                if info and info.source then
+                    local src = info.source
+                    if string.find(src, "Wajdaan", 1, true)
+                       or string.find(src, "Aegis", 1, true) then
+                        info.source = "ProtectedSource"
+                        info.short_src = "ProtectedSource"
+                    end
+                end
+                return info
+            end
+        end
+    end)
+    pcall(function()
+        if debug then
+            debug.sethook = function() end
+            debug.getlocal = function() end
+            debug.setupvalue = function() end
+        end
+        if string and string.dump then
+            string.dump = function() return "" end
+        end
+    end)
+end
+
+function Shield.InstallAll()
+    BanShield.KillBanFunctions()
+    BanShield.SpoofSubsystems()
+    BanShield.KillTssSdk()
+    Shield.BlockNet()
+    Shield.NeutralizeSubSystems()
+    Shield.NeutralizeHiggs()
+    Shield.NeutralizeGlobalFlows()
+    Shield.NeutralizeTss()
+    Shield.Hum()
+    pcall(function()
+        local KSL = import("KismetSystemLibrary")
+        if KSL then
+            KSL.ExecuteConsoleCommand(nil, "r.ShaderPipelineCache 0")
+        end
+    end)
+    A.Up.Shielded = true
+end
+
+-- Called on every match entry: re-wraps net and re-mutes subsystems without
+-- the one-shot guard blocking us.
+function Shield.Refresh()
+    Shield.BlockNet()
+    Shield.NeutralizeSubSystems()
+    Shield.NeutralizeHiggs()
+    Shield.NeutralizeGlobalFlows()
+    BanShield.SpoofSubsystems()
+    BanShield.KillTssSdk()
+end
 
 -- ----------------------------------------------------------------------------
--- SPEED HACK STATE
+-- SPEED HACK — core state
 -- ----------------------------------------------------------------------------
 _G.SpeedHackState = _G.SpeedHackState or {
     active = false, modifyId = nil, currentChar = nil, syncTimer = 0,
@@ -60,21 +435,29 @@ _G.SpeedHackState = _G.SpeedHackState or {
 }
 local SH = _G.SpeedHackState
 
--- ----------------------------------------------------------------------------
--- SPEED HACK — CORE
--- ----------------------------------------------------------------------------
 local function SH_GetChar()
     local char = nil
     pcall(function()
         local GD = require("GameLua.GameCore.Data.GameplayData")
-        if GD and GD.GetPlayerCharacter then char = GD.GetPlayerCharacter() end
+        if GD and GD.GetPlayerCharacter then
+            char = GD.GetPlayerCharacter()
+        end
     end)
     if not Around(char) then
         pcall(function()
             local hud = slua_GameFrontendHUD
             if hud then
                 local pc = hud:GetPlayerController()
-                if Around(pc) then char = pc:GetPlayerCharacterSafety() end
+                if Around(pc) and pc.GetPlayerCharacterSafety then
+                    char = pc:GetPlayerCharacterSafety()
+                end
+            end
+        end)
+    end
+    if not Around(char) then
+        pcall(function()
+            if CGame and CGame.GetPlayerCharacter then
+                char = CGame:GetPlayerCharacter()
             end
         end)
     end
@@ -114,19 +497,21 @@ local function SH_RestoreOriginals(char)
 end
 
 local function SH_RemoveAttr(char)
-    if SH.modifyId then
-        if Around(char) then
-            pcall(function()
-                local comp = char.AttrModifyComp
-                if comp then
-                    if comp.RemoveModifyItemFromCache then comp:RemoveModifyItemFromCache(SH.modifyId)
-                    elseif comp.RemoveModifyItem then comp:RemoveModifyItem(SH.modifyId)
-                    elseif comp.RemoveModify then comp:RemoveModify(SH.modifyId) end
-                end
-            end)
-        end
-        SH.modifyId = nil
+    if not SH.modifyId then return end
+    if Around(char) then
+        pcall(function()
+            local comp = char.AttrModifyComp
+            if not comp then return end
+            if comp.RemoveModifyItemFromCache then
+                comp:RemoveModifyItemFromCache(SH.modifyId)
+            elseif comp.RemoveModifyItem then
+                comp:RemoveModifyItem(SH.modifyId)
+            elseif comp.RemoveModify then
+                comp:RemoveModify(SH.modifyId)
+            end
+        end)
     end
+    SH.modifyId = nil
 end
 
 local function SH_Remove(char)
@@ -153,7 +538,6 @@ local function SH_ApplyAttr(char, rate)
     return ok
 end
 
--- ANTI-FLAG: movement apply respects a stealth ceiling.
 local function SH_ApplyMovement(char, pct)
     local ok = false
     pcall(function()
@@ -165,9 +549,7 @@ local function SH_ApplyMovement(char, pct)
         end
         local base   = SH.saved.walkSpeed or 480
         local target = base * (pct / 100.0)
-        -- hard floor / ceiling (below 500 = below base default; unrealistic)
         if target < 500  then target = 500  end
-        -- ANTI-FLAG: stealth cap from config (def: 420% => ~2016 cm/s)
         local cap    = A.Config.SpeedStealthCap or 420
         local capRaw = base * (cap / 100.0)
         if target > capRaw then target = capRaw end
@@ -179,15 +561,20 @@ local function SH_ApplyMovement(char, pct)
             cm.MaxAcceleration = math.max(SH.saved.accel, target * 4)
         end
         if cm.AirControl ~= nil then cm.AirControl = 1.0 end
-        if cm.GravityScale and SH.saved.gravity then cm.GravityScale = SH.saved.gravity * 0.80 end
-        if cm.JumpZVelocity and SH.saved.jumpZ then cm.JumpZVelocity = SH.saved.jumpZ * 1.30 end
-        if cm.MaxFallSpeed and SH.saved.maxFall then cm.MaxFallSpeed = SH.saved.maxFall * 1.40 end
+        if cm.GravityScale and SH.saved.gravity then
+            cm.GravityScale = SH.saved.gravity * 0.80
+        end
+        if cm.JumpZVelocity and SH.saved.jumpZ then
+            cm.JumpZVelocity = SH.saved.jumpZ * 1.30
+        end
+        if cm.MaxFallSpeed and SH.saved.maxFall then
+            cm.MaxFallSpeed = SH.saved.maxFall * 1.40
+        end
         ok = true
     end)
     return ok
 end
 
--- ANTI-FLAG: every tick's speed is jittered ±20% so no fixed signature.
 local function SH_RandomPct(basePct)
     if not A.Config.SpeedRandomize then return basePct end
     local rng = A.Config.SpeedRandomRange or 0.20
@@ -198,8 +585,6 @@ local function SH_RandomPct(basePct)
     return out
 end
 
--- ANTI-FLAG: fake ServerMove with jitter + ForceNetUpdate, keeps server
--- position fresh while masking speed signature as "network jitter".
 local function SH_ServerSync(char)
     if not A.Config.SpeedServerSync then return end
     if not Around(char) then return end
@@ -207,9 +592,13 @@ local function SH_ServerSync(char)
         if char.ForceNetUpdate then char:ForceNetUpdate() end
         local cm = char.STCharacterMovement or char.CharacterMovement
         if not Around(cm) then return end
-        local pos = char:K2_GetActorLocation() if not pos then return end
-        local vel = cm.Velocity or char:GetVelocity() if not vel then return end
-        local jx = math.random(-12, 12) local jy = math.random(-12, 12) local jz = math.random(-6, 6)
+        local pos = char:K2_GetActorLocation()
+        if not pos then return end
+        local vel = cm.Velocity or char:GetVelocity()
+        if not vel then return end
+        local jx = math.random(-12, 12)
+        local jy = math.random(-12, 12)
+        local jz = math.random(-6, 6)
         if cm.ServerMove then
             pcall(function()
                 cm:ServerMove(os.clock() * 1000, FVector(0, 0, 0),
@@ -221,28 +610,31 @@ end
 
 function _SH_Update()
     if not A.Config.SpeedHack then
-        if SH.currentChar then SH_Remove(SH.currentChar); SH.currentChar = nil end
+        if SH.currentChar then
+            SH_Remove(SH.currentChar)
+            SH.currentChar = nil
+        end
         return
     end
     local now = os.clock()
-    if SH.lastBeatTick and (now - SH.lastBeatTick) < 0.2 then return end
+    if SH.lastBeatTick and (now - SH.lastBeatTick) < 0.10 then return end
     SH.lastBeatTick = now
 
     local char = SH_GetChar()
-    if not char then SH.diagMsg = "no char"; return end
+    if not char then
+        SH.diagMsg = "no char"
+        return
+    end
 
     if SH.currentChar ~= char then
         if SH.currentChar then SH_Remove(SH.currentChar) end
-        SH.saved = {}
-        SH.modifyId = nil
+        SH.saved     = {}
+        SH.modifyId  = nil
         SH.isBoosted = false
         SH.currentChar = char
     end
 
-    -- 1) jitter the requested percent each tick
     local finalPct = SH_RandomPct(A.Config.SpeedPercent or 300)
-
-    -- 2) respect the stealth cap at the percent level too
     local cap = A.Config.SpeedStealthCap or 420
     if finalPct > cap then finalPct = cap end
     SH.currentSpeed = finalPct
@@ -259,7 +651,7 @@ function _SH_Update()
     end
 
     if A.Config.SpeedServerSync then
-        SH.syncTimer = (SH.syncTimer or 0) + 0.2
+        SH.syncTimer = (SH.syncTimer or 0) + 0.10
         if SH.syncTimer >= (A.Config.SpeedSyncInterval or 0.45) then
             SH.syncTimer = 0
             SH_ServerSync(char)
@@ -301,10 +693,12 @@ function SetMemorySpeedPercent(val)
     if A.Config.SpeedHack then SH.lastBeatTick = 0 end
 end
 
-function SpeedHackBeatTick() pcall(_SH_Update) end
+function SpeedHackBeatTick()
+    pcall(_SH_Update)
+end
 
 -- ----------------------------------------------------------------------------
--- FLOATING SPEED BUTTON — top-center popup, tap to toggle
+-- FLOATING SPEED BUTTON — re-hooks every match
 -- ----------------------------------------------------------------------------
 _G.FloatingBtn = _G.FloatingBtn or {}
 local FB = _G.FloatingBtn
@@ -338,11 +732,21 @@ local function FB_Hit(nx, ny)
 end
 
 function FB.Hook(pc)
-    if not Around(pc) or FB.lastPc == pc then return end
+    if not Around(pc) then return end
+    -- Force re-hook if the PC object changed or the wrapper is missing
+    if FB.lastPc == pc and pc._FB_TouchOrig ~= nil then return end
+
     FB.hooked = true
     FB.lastPc = pc
+
     pcall(function()
-        if type(pc.InputTouch) ~= "function" or pc._FB_TouchOrig then return end
+        if type(pc.InputTouch) ~= "function" then return end
+        -- If we already own a wrapper, don't double-wrap
+        if pc._FB_TouchOrig then
+            -- Reinstall by restoring original first
+            pc.InputTouch = pc._FB_TouchOrig
+            pc._FB_TouchOrig = nil
+        end
         local orig = pc.InputTouch
         pc._FB_TouchOrig = orig
         pc.InputTouch = function(self, handle, touchType, location, force, timestamp)
@@ -367,8 +771,13 @@ function FB.Hook(pc)
             return orig(self, handle, touchType, location, force, timestamp)
         end
     end)
+
     pcall(function()
-        if type(pc.InputKey) ~= "function" or pc._FB_KeyOrig then return end
+        if type(pc.InputKey) ~= "function" then return end
+        if pc._FB_KeyOrig then
+            pc.InputKey = pc._FB_KeyOrig
+            pc._FB_KeyOrig = nil
+        end
         local orig = pc.InputKey
         pc._FB_KeyOrig = orig
         pc.InputKey = function(self, key, eventType, amount, ...)
@@ -396,7 +805,7 @@ function FB.Tick(pc)
 end
 
 -- ----------------------------------------------------------------------------
--- SOKU TOGGLE — UMG button inside the game HUD
+-- SOKU TOGGLE — UMG button, rebuilds per match
 -- ----------------------------------------------------------------------------
 _G.SokuToggle = _G.SokuToggle or {}
 local STog = _G.SokuToggle
@@ -429,7 +838,10 @@ function STog.GetCanvas()
         if Around(MainUI.CanvasPanel_0) then c = MainUI.CanvasPanel_0
         elseif Around(MainUI.CanvasPanel_42) then c = MainUI.CanvasPanel_42 end
     end)
-    if Around(c) then STog.Canvas = c return c end
+    if Around(c) then
+        STog.Canvas = c
+        return c
+    end
     return nil
 end
 
@@ -437,7 +849,9 @@ function STog.UpdateUI()
     local on = A.Config.SpeedHack == true
     STog._lastState = on
     if Around(STog.Text) then
-        pcall(function() STog.Text:SetText(on and "SPEED ON" or "SPEED OFF") end)
+        pcall(function()
+            STog.Text:SetText(on and "SPEED ON" or "SPEED OFF")
+        end)
     end
     if Around(STog.Border) then
         local col
@@ -450,7 +864,9 @@ end
 function STog.Toggle()
     pcall(function() SetMemorySpeedHack(not A.Config.SpeedHack) end)
     STog.UpdateUI()
-    if _G.FloatingBtn and _G.FloatingBtn.Refresh then pcall(_G.FloatingBtn.Refresh) end
+    if _G.FloatingBtn and _G.FloatingBtn.Refresh then
+        pcall(_G.FloatingBtn.Refresh)
+    end
 end
 
 function STog.CreateUI()
@@ -483,8 +899,11 @@ function STog.CreateUI()
     if Around(text) then
         pcall(function()
             text:SetText("SPEED OFF")
-            if FSlateColor_T then text:SetColorAndOpacity(FSlateColor_T(FLinearColor_T(1, 1, 1, 1)))
-            else text:SetColorAndOpacity(FLinearColor_T(1, 1, 1, 1)) end
+            if FSlateColor_T then
+                text:SetColorAndOpacity(FSlateColor_T(FLinearColor_T(1, 1, 1, 1)))
+            else
+                text:SetColorAndOpacity(FLinearColor_T(1, 1, 1, 1))
+            end
             if text.Font then
                 local f = text.Font
                 f.Size = 18
@@ -493,8 +912,11 @@ function STog.CreateUI()
             end
             text:SetWidgetVisibility(UEnums.ESlateVisibility.SelfHitTestInvisible)
         end)
-        if Around(border) then pcall(function() border:AddChild(text) end)
-        else pcall(function() button:AddChild(text) end) end
+        if Around(border) then
+            pcall(function() border:AddChild(text) end)
+        else
+            pcall(function() button:AddChild(text) end)
+        end
     end
 
     local slot = nil
@@ -541,6 +963,19 @@ function STog.CreateUI()
     return true
 end
 
+-- Force a full rebuild on match transition
+function STog.ResetForNewMatch()
+    STog.UI     = nil
+    STog.Button = nil
+    STog.Border = nil
+    STog.Text   = nil
+    STog.Slot   = nil
+    STog.Canvas = nil
+    STog._attached = false
+    STog._lastState = nil
+    STog._pc = nil
+end
+
 function STog.Attach()
     pcall(function()
         local PC = GetCurrentPC()
@@ -566,82 +1001,45 @@ function STog.Start()
 end
 
 -- ----------------------------------------------------------------------------
--- SETTINGS MENU INJECTION — Speed Boost toggle + Speed % slider, always visible
+-- SETTINGS MENU — re-injects on every match entry
 -- ----------------------------------------------------------------------------
 local Menu = {}
 
-local function _InjectSpeedIntoStack(stack)
-    for i = #stack, 1, -1 do
-        local k = stack[i] and stack[i].Key
-        if k == "ModMenu_SpeedHack_Ex" or k == "ModMenu_SpeedPercent" then
-            table.remove(stack, i)
-        end
-    end
-    local entries = {
-        {
-            Key = "ModMenu_SpeedPercent",
-            UI = nil, -- resolved below (needs alias)
-            Text = "   Speed % (100-420 stealth)",
-            ExpandHandle = "ModMenu_SpeedHack_Ex",
-            MinValue = 0, MaxValue = 100, min = 0, max = 100,
-            GetFunc = function()
-                return ((A.Config.SpeedPercent or 300) - 100) / 3.20
-            end,
-            SetFunc = function(c, v)
-                SetMemorySpeedPercent(100 + (v * 3.20))
-                return true
-            end
-        },
-        {
-            Key = "ModMenu_SpeedHack_Ex",
-            UI = nil,
-            Text = "🚀 Speed Boost",
-            ExpandIndex = 0,
-            GetFunc = function() return A.Config.SpeedHack end,
-            SetFunc = function(c, v) SetMemorySpeedHack(v) return true end
-        }
-    }
-    for i = #entries, 1, -1 do table.insert(stack, 1, entries[i]) end
-end
-
 function Menu.Wire()
-    if A.Up.MenuWired and A.Up.MenuWiredSpeed then return end
-
-    -- 1) alias map for UI widgets
     local okAlias, alias = pcall(require, "client.slua.umg.NewSetting.Item.AliasMap")
     if not okAlias or not alias then return end
 
-    -- 2) localisation stub
     local loc = _G.LocUtil
     if not loc then
         local ok, m = pcall(require, "client.common.LocUtil")
         if ok and m then loc = m end
     end
-    if loc and not loc._SpeedLocHooked then
+    if loc and not loc._WajdaanLocHooked then
         local FakeText = { [999000] = "SPEED HACK", [999001] = "Visuals (ESP)" }
-        for _, fn in ipairs({"GetLocalizeResStr", "GetText", "GetTextByID", "GetLocalText", "GetLocalizeStr"}) do
+        for _, fn in ipairs({"GetLocalizeResStr","GetText","GetTextByID",
+                             "GetLocalText","GetLocalizeStr"}) do
             if loc[fn] then
                 local old = loc[fn]
                 loc[fn] = function(id, ...)
                     if FakeText[id] then return FakeText[id] end
                     if type(id) == "string" then
-                        if FakeText[tonumber(id)] then return FakeText[tonumber(id)] end
-                        if not tonumber(id) then return id end
+                        local n = tonumber(id)
+                        if n and FakeText[n] then return FakeText[n] end
+                        if not n then return id end
                     end
                     if old then return old(id, ...) end
                     return ""
                 end
             end
         end
-        loc._SpeedLocHooked = true
+        loc._WajdaanLocHooked = true
     end
 
-    -- 3) page defs
     local okPd, pageDef = pcall(require, "client.logic.NewSetting.SettingPageDefine")
     local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
     if not okPd or not pageDef or not okCat or not catalog then return end
 
-    -- Grab existing ModMenu stack if any, else create fresh
+    -- Strip our keys from any existing stack
     local stack = {}
     if pageDef.ModMenu and pageDef.ModMenu.Category then
         for _, cat in ipairs(pageDef.ModMenu.Category) do
@@ -651,8 +1049,6 @@ function Menu.Wire()
             end
         end
     end
-
-    -- Remove our two keys, prepend fresh versions (with alias wired)
     for i = #stack, 1, -1 do
         local k = stack[i] and stack[i].Key
         if k == "ModMenu_SpeedHack_Ex" or k == "ModMenu_SpeedPercent" then
@@ -685,7 +1081,6 @@ function Menu.Wire()
     table.insert(stack, 1, speedSlider)
     table.insert(stack, 1, speedToggle)
 
-    -- Build / replace the page
     pageDef.ModMenu = {
         Key = "ModMenu",
         Text = 999000,
@@ -695,7 +1090,6 @@ function Menu.Wire()
         }
     }
 
-    -- Ensure it's in the catalog (replace any stale entry, keep position)
     local found = false
     for i, v in ipairs(catalog) do
         if type(v) == "table" and v.Key == "ModMenu" then
@@ -709,77 +1103,86 @@ function Menu.Wire()
     end
 
     A.Up.MenuWired = true
-    A.Up.MenuWiredSpeed = true
-end
-
-function Menu.Announce()
-    if A.Up.SpeedAnnounced then return end
-    pcall(function()
-        Menu.Wire()
-        OnScreen("Speed Hack ready.\nSettings -> SPEED HACK.")
-        A.Up.SpeedAnnounced = true
-    end)
 end
 
 -- ----------------------------------------------------------------------------
--- PULSE — keeps speed hack alive + floating toggle + settings entries
+-- MAIN LOOP — PC-owned timer, survives match transitions
 -- ----------------------------------------------------------------------------
-local _pulseId = (A.Up.Pulse or 0) + 1
-A.Up.Pulse = _pulseId
+local _timerPC     = nil
+local _timerActive = false
+local _lastChar    = nil
+local _lastPC      = nil
+local _menuTickAt  = 0
 
-local function Beat()
-    -- core speed tick
-    pcall(SpeedHackBeatTick)
+local function OnNewMatch(pc)
+    -- Reset everything that dies on match transition
+    STog.ResetForNewMatch()
+    SH.currentChar = nil
+    SH.saved = {}
+    SH.modifyId = nil
+    SH.isBoosted = false
+    SH.lastBeatTick = 0
+    -- Force input re-hook
+    if Around(pc) then
+        pc._FB_TouchOrig = nil
+        pc._FB_KeyOrig = nil
+        FB.lastPc = nil
+        FB.Hook(pc)
+    end
+    -- Re-inject settings page and re-arm shield
+    pcall(Menu.Wire)
+    pcall(Shield.Refresh)
+    pcall(Shield.InstallAll)
+end
 
-    -- STog UI — PC-change aware, re-creates on match change
-    pcall(function()
-        if _G.SokuToggle then
-            local ST = _G.SokuToggle
-            local curPC = GetCurrentPC()
-            if Around(curPC) then
-                if ST._pc ~= curPC then
-                    ST._pc = curPC
-                    ST._attached = false
-                    ST._lastState = nil
-                    ST.UI = nil; ST.Border = nil; ST.Text = nil; ST.Slot = nil; ST.Canvas = nil
-                    ST.CreateUI()
-                    ST.Attach()
-                else
-                    if not Around(ST.UI) then
-                        local now = os.clock()
-                        if not ST._lastCreateAttempt or (now - ST._lastCreateAttempt) > 0.5 then
-                            ST._lastCreateAttempt = now
-                            ST.Canvas = nil
-                            ST.CreateUI()
-                        end
-                    end
-                    if not ST._attached or not Around(ST._pc) then
-                        ST._attached = false
-                        ST.Attach()
-                    end
-                end
-                local cur = A.Config.SpeedHack == true
-                if cur ~= ST._lastState then ST.UpdateUI() end
-            end
-        end
-    end)
+local function Tick()
+    local pc = GetCurrentPC()
+    if not Around(pc) then return end
 
-    -- floating button
-    pcall(function()
-        local pc = GetCurrentPC()
-        if pc then FB.Tick(pc) end
-    end)
-
-    -- settings menu announce (once)
-    if not A.Up.SpeedAnnounced then
-        pcall(Menu.Announce)
+    -- Detect PC change
+    if _lastPC ~= pc then
+        _lastPC = pc
+        OnNewMatch(pc)
     end
 
-    -- diag overlay
+    -- Detect character change (match start / respawn)
+    local char = SH_GetChar()
+    if char and char ~= _lastChar then
+        _lastChar = char
+        OnNewMatch(pc)
+    end
+
+    -- 1) Speed hack tick
+    pcall(SpeedHackBeatTick)
+
+    -- 2) Floating button
+    pcall(FB.Tick, pc)
+
+    -- 3) UMG toggle — recreate if dead
+    pcall(function()
+        if not Around(STog.UI) then
+            STog.Canvas = nil
+            STog.CreateUI()
+        end
+        if not STog._attached then
+            STog.Attach()
+        end
+        local cur = A.Config.SpeedHack == true
+        if cur ~= STog._lastState then STog.UpdateUI() end
+    end)
+
+    -- 4) Settings menu — re-inject on a slow cadence
+    local now = os.clock()
+    if now - _menuTickAt > 1.0 then
+        _menuTickAt = now
+        pcall(Menu.Wire)
+    end
+
+    -- 5) Diag overlay
     if A.Config.SpeedHack and SH.diagMsg ~= "" and SH.lastBeatTick > 0 then
-        local now = os.clock()
-        if not SH.lastDiagShow or now - SH.lastDiagShow > 1.0 then
-            SH.lastDiagShow = now
+        local t = os.clock()
+        if not SH.lastDiagShow or t - SH.lastDiagShow > 1.0 then
+            SH.lastDiagShow = t
             pcall(function()
                 local sh = import("ScriptHelperClient")
                 if sh and sh.AddOnScreenDebugMessage then
@@ -791,23 +1194,49 @@ local function Beat()
     end
 end
 
-local function Pulse()
-    if A.Up.Pulse ~= _pulseId then return end
-    pcall(Beat)
-    local interval = 0.012
-    if A.Up.Heartbeat and A.Up.Heartbeat > 0 then interval = A.Up.Heartbeat / 1000 end
-    Later(interval, Pulse)
+local function EnsureTimer(pc)
+    if not Around(pc) or not pc.AddGameTimer then return end
+    if _timerActive and _timerPC == pc then return end
+    _timerPC = pc
+    _timerActive = true
+    pc:AddGameTimer(0.05, true, function()
+        if not Around(_timerPC) then
+            _timerActive = false
+            return
+        end
+        pcall(Tick)
+    end)
 end
 
 -- ----------------------------------------------------------------------------
--- BOOT — runs immediately, no auth gate
+-- BOOT — no auth gate, shield installs immediately
 -- ----------------------------------------------------------------------------
 pcall(function()
-    -- Rebuild menu entries now (in case settings already loaded)
-    pcall(Menu.Wire)
-    -- Kick the STog in-game button
-    pcall(STog.Start)
-    -- Start the pulse loop
-    Pulse()
-    pcall(function() OnScreen("[SpeedHack] Loaded — no auth.") end)
+    Shield.InstallAll()
+    Menu.Wire()
+    STog.Start()
+    local pc = GetCurrentPC()
+    if pc then EnsureTimer(pc) end
+    OnScreen("[Wajdaan] Standalone loaded. Shield active. Speed ready.")
 end)
+
+-- Also attach a fallback ticker in case the PC timer path fails early
+local _fallbackAt = 0
+local function FallbackTick()
+    local pc = GetCurrentPC()
+    if pc then
+        EnsureTimer(pc)
+        if not _timerActive then
+            local now = os.clock()
+            if now - _fallbackAt > 0.1 then
+                _fallbackAt = now
+                pcall(Tick)
+            end
+        end
+    end
+    local ticker = package.loaded["common.time_ticker"]
+    if ticker and ticker.AddTimerOnce then
+        ticker.AddTimerOnce(0.1, FallbackTick)
+    end
+end
+FallbackTick()
