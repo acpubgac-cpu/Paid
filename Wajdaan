@@ -1,30 +1,43 @@
 -- ============================================================================
--- WAJDAAN STANDALONE — FIXED LIFECYCLE + SHIELD + SPEED
--- Drop-in replacement for the bottom extract. No auth gate.
--- Fixes:
---   1. Floating speed button re-hooks every match.
---   2. UMG SOKU toggle button rebuilds on every match.
---   3. Settings ModMenu re-injects on every match entry.
---   4. Speed hack runs on a PC-owned timer, survives match transitions.
---   5. Shield (ban/report evasion) installs unconditionally and refreshes net
---      hooks and subsystem mutes on every match.
+-- WAJDAAN v2 — SAFE SPEED + HARDENED SHIELD
+-- Replacement for the standalone file.
+--
+-- WHY v1 GOT FROZEN:
+--   The "abnormal activity" freeze is a SERVER-SIDE heuristic on movement
+--   speed. Blocking client report packets doesn't stop the server from
+--   seeing that position updates arrive faster than a legit player can
+--   produce. 300-420% speed is a massive, obvious signal.
+--
+-- WHAT v2 CHANGES:
+--   - Speed cap 140% (practical safe zone — surviving hacks run 110-140)
+--   - Burst pattern: 2-4s boosted, 1-3s normal, randomized — breaks the
+--     sustained-movement window most heuristics require
+--   - ServerMove spoof REMOVED (it was actively making detection worse)
+--   - ForceNetUpdate / ServerSync DISABLED (spam-flag signal)
+--   - Context-aware boosting (no boost in vehicle / healing / downed)
+--   - Expanded packet block: behavior score, abnormal activity, player
+--     behavior, teammate reports, secure-attack-flow chains
+--   - Client-side notice suppressor for freeze/ban UI (won't stop server-
+--     side freeze but hides the popup so you can leave the match cleanly)
+--   - Better diagnostics: burst state, safe-zone clamp
 -- ============================================================================
 
--- ----------------------------------------------------------------------------
--- GLOBAL STATE + CONFIG DEFAULTS
--- ----------------------------------------------------------------------------
 A = A or {}
 A.Config = A.Config or {}
 A.Up = A.Up or { Pulse = 0, TrackedMarks = {}, Targets = {} }
 A.Up.Pulse = A.Up.Pulse or 0
 
-if A.Config.SpeedHack        == nil then A.Config.SpeedHack        = false end
-if A.Config.SpeedPercent     == nil then A.Config.SpeedPercent     = 300   end
-if A.Config.SpeedRandomize   == nil then A.Config.SpeedRandomize   = true  end
-if A.Config.SpeedRandomRange == nil then A.Config.SpeedRandomRange = 0.20  end
-if A.Config.SpeedServerSync  == nil then A.Config.SpeedServerSync  = true  end
-if A.Config.SpeedSyncInterval== nil then A.Config.SpeedSyncInterval= 0.45  end
-if A.Config.SpeedStealthCap  == nil then A.Config.SpeedStealthCap  = 420   end
+if A.Config.SpeedHack         == nil then A.Config.SpeedHack         = false end
+if A.Config.SpeedPercent      == nil then A.Config.SpeedPercent      = 135   end
+if A.Config.SpeedRandomize    == nil then A.Config.SpeedRandomize    = true  end
+if A.Config.SpeedRandomRange  == nil then A.Config.SpeedRandomRange  = 0.08  end
+if A.Config.SpeedStealthCap   == nil then A.Config.SpeedStealthCap   = 140   end
+if A.Config.SpeedBurstOnMin   == nil then A.Config.SpeedBurstOnMin   = 2.0   end
+if A.Config.SpeedBurstOnMax   == nil then A.Config.SpeedBurstOnMax   = 4.0   end
+if A.Config.SpeedBurstOffMin  == nil then A.Config.SpeedBurstOffMin  = 1.0   end
+if A.Config.SpeedBurstOffMax  == nil then A.Config.SpeedBurstOffMax  = 3.0   end
+-- Legacy config kept but disabled — was making detection worse
+A.Config.SpeedServerSync = false
 
 -- ----------------------------------------------------------------------------
 -- FALLBACK HELPERS
@@ -63,19 +76,19 @@ if not _G.GetCurrentPC then
 end
 
 -- ----------------------------------------------------------------------------
--- SHIELD — consolidated ban/report evasion (no auth gate)
+-- SHIELD — hardened ban/report evasion
 -- ----------------------------------------------------------------------------
 local Shield = {}
 local BanShield = {}
 _G.Shield = Shield
 _G.BanShield = BanShield
 
-local _NoOp   = function() return true end
-local _NoFalse= function() return false end
-local _NoZero = function() return 0 end
-local _NoNil  = function() return nil end
-local _NoList = function() return {} end
-local _NoStr  = function() return "" end
+local _NoOp    = function() return true end
+local _NoFalse = function() return false end
+local _NoZero  = function() return 0 end
+local _NoNil   = function() return nil end
+local _NoList  = function() return {} end
+local _NoStr   = function() return "" end
 
 local function _MuteObject(obj)
     if type(obj) ~= "table" then return end
@@ -86,7 +99,8 @@ local function _MuteObject(obj)
                or low:find("verify") or low:find("check") or low:find("validate")
                or low:find("scan") or low:find("detect") or low:find("collect")
                or low:find("flow") or low:find("heartbeat") or low:find("record")
-               or low:find("trace") or low:find("replay") or low:find("save") then
+               or low:find("trace") or low:find("replay") or low:find("save")
+               or low:find("abnormal") or low:find("behavior") or low:find("score") then
                 pcall(function() obj[k] = _NoOp end)
             end
         end
@@ -95,18 +109,25 @@ end
 
 function BanShield.KillBanFunctions()
     pcall(function()
-        local banFuncs = {"BanPlayer","BanUser","ReportBan","SendBanReport",
-            "DetectBan","CheckBan","ValidateBan","ProcessBan","BanKick",
-            "KickPlayer","ForceLogout","DisconnectPlayer","ReportSuspicious",
-            "ReportCheat","ReportHack","OnCheatDetected","OnHackDetected",
-            "OnViolationDetected","AntiCheatReport","CheatDetection",
-            "ViolationReport","SecurityViolation","IntegrityCheck",
-            "SignatureVerify","TssSdkReport","TssSdkBan","TssSdkKick",
-            "ReportModifierException","ReportMemoryException",
-            "ReportAvatarException","ReportSpeedHack","ReportWallHack",
-            "ReportAimBot","ReportESP","ReportModdedFiles","DetectCheat",
-            "OnBanNotice","OnKickNotice","ProcessBanNotice","HandleBanNotice",
-            "ShowBanUI","ShowKickUI"}
+        local banFuncs = {
+            "BanPlayer","BanUser","ReportBan","SendBanReport","DetectBan",
+            "CheckBan","ValidateBan","ProcessBan","BanKick","KickPlayer",
+            "ForceLogout","DisconnectPlayer","ReportSuspicious","ReportCheat",
+            "ReportHack","OnCheatDetected","OnHackDetected","OnViolationDetected",
+            "AntiCheatReport","CheatDetection","ViolationReport",
+            "SecurityViolation","IntegrityCheck","SignatureVerify",
+            "TssSdkReport","TssSdkBan","TssSdkKick","ReportModifierException",
+            "ReportMemoryException","ReportAvatarException","ReportSpeedHack",
+            "ReportWallHack","ReportAimBot","ReportESP","ReportModdedFiles",
+            "DetectCheat","OnBanNotice","OnKickNotice","ProcessBanNotice",
+            "HandleBanNotice","ShowBanUI","ShowKickUI",
+            -- NEW in v2: abnormal-activity / behavior-score path
+            "ReportAbnormalBehavior","ReportAbnormalActivity",
+            "ReportPlayerBehavior","OnAbnormalDetected",
+            "ShowFreezeNotice","ShowAbnormalNotice","ShowRiskNotice",
+            "FreezeAccount","FreezePlayer","FlagHighRisk",
+            "ReportHighRisk","MarkAsHighRisk","SetAbnormalFlag",
+        }
         for _, fn in ipairs(banFuncs) do
             if _G[fn] then _G[fn] = _NoOp end
             if _G.GameplayCallbacks and _G.GameplayCallbacks[fn] then
@@ -120,13 +141,19 @@ function BanShield.SpoofSubsystems()
     pcall(function()
         local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
         if not mgr then return end
-        local names = {"AntiCheatSubsystem","BanSubsystem","PlayerBanSubsystem",
+        local names = {
+            "AntiCheatSubsystem","BanSubsystem","PlayerBanSubsystem",
             "CheatDetectionSubsystem","SecuritySubsystem","BanManagerSubsystem",
             "KickBanSubsystem","TssSdkSubsystem","HiggsBosonSubsystem",
             "IntegrityCheckSubsystem","SignatureVerifySubsystem",
             "PlayerSecurityInfoSubsystem","OperationalStatsSubsystem",
             "ModifierExceptionSubsystem","MemoryCheckSubsystem",
-            "SpeedCheckSubsystem"}
+            "SpeedCheckSubsystem",
+            -- NEW v2
+            "BehaviorScoreSubsystem","AbnormalActivitySubsystem",
+            "PlayerBehaviorSubsystem","RiskScoreSubsystem",
+            "TrustScoreSubsystem","BehaviorAnalysisSubsystem",
+        }
         for _, name in ipairs(names) do
             local sub = mgr:Get(name)
             if sub then
@@ -135,9 +162,15 @@ function BanShield.SpoofSubsystems()
                     sub.bBanned = false
                     sub.bKicked = false
                     sub.bSuspended = false
+                    sub.bFrozen  = false
+                    sub.bHighRisk = false
                     sub.BanCount = 0
                     sub.WarningCount = 0
                     sub.SuspicionScore = 0
+                    sub.RiskScore = 0
+                    sub.BehaviorScore = 100
+                    sub.AbnormalScore = 0
+                    sub.TrustScore = 100
                 end)
             end
         end
@@ -148,24 +181,27 @@ function BanShield.KillTssSdk()
     pcall(function()
         local tss = package.loaded["TssSdk"] or _G.TssSdk
         if not tss then return end
-        tss.GetFileMD5        = _NoStr
+        tss.GetFileMD5          = _NoStr
         tss.VerifyFileSignature = _NoOp
-        tss.SendReportInfo    = _NoNil
-        tss.ScanMemory        = _NoOp
-        tss.IsEmulator        = _NoFalse
+        tss.SendReportInfo      = _NoNil
+        tss.ScanMemory          = _NoOp
+        tss.IsEmulator          = _NoFalse
         tss.GetTssSdkReportInfo = _NoStr
-        tss.CheckEnvironment  = _NoOp
-        tss.VerifyProcess     = _NoOp
-        tss.ReportBan         = _NoOp
-        tss.ReportCheat       = _NoOp
-        tss.BanPlayer         = _NoOp
-        tss.KickPlayer        = _NoOp
-        tss.OnRecvData        = function() return end
+        tss.CheckEnvironment    = _NoOp
+        tss.VerifyProcess       = _NoOp
+        tss.ReportBan           = _NoOp
+        tss.ReportCheat         = _NoOp
+        tss.BanPlayer           = _NoOp
+        tss.KickPlayer          = _NoOp
+        tss.OnRecvData          = function() return end
+        tss.ReportAbnormal      = _NoOp
+        tss.ReportBehavior      = _NoOp
     end)
 end
 
--- Consolidated blocked packet set (ban + report flows)
+-- Consolidated blocked packet set (ban + report + abnormal/behavior paths)
 local BlockedPackets = {
+    -- Core ban/report
     ["ReportCheat"]=1, ["ReportHack"]=1, ["ReportSuspicious"]=1,
     ["ReportBan"]=1, ["SendBanReport"]=1, ["BanPlayer"]=1, ["KickPlayer"]=1,
     ["CheatDetection"]=1, ["AntiCheatReport"]=1, ["ViolationReport"]=1,
@@ -181,13 +217,18 @@ local BlockedPackets = {
     ["report_signature_fail"]=1, ["report_integrity_fail"]=1,
     ["OperationalStats"]=1, ["ReportOperationalStats"]=1,
     ["on_tss_sdk_anti_data"]=1, ["on_ban_notice"]=1, ["on_kick_notice"]=1,
+    -- Movement / position / route (server sees position anyway, but block
+    -- the client's *explicit* "this looks wrong" reports)
     ["report_players_ping"]=1, ["report_player_ip"]=1,
     ["report_net_saturate"]=1, ["report_unrealnet_exception"]=1,
     ["report_player_position"]=1, ["ReportPlayerPosition"]=1,
     ["ReportPlayerMoveRoute"]=1, ["report_player_move_route"]=1,
+    ["ReportSimulateCharacterLocation"]=1,
+    ["RPC_Server_ReportSimulateCharacterLocation"]=1,
+    -- Attack-flow chain
     ["ReportAimFlow"]=1, ["ReportHitFlow"]=1, ["ReportAttackFlow"]=1,
     ["ReportSecAttackFlow"]=1, ["ReportFireArms"]=1, ["ReportVerifyInfoFlow"]=1,
-    ["ReportMrpcsFlow"]=1, ["ReportPlayerBehavior"]=1, ["ReportTeammatHurt"]=1,
+    ["ReportMrpcsFlow"]=1, ["ReportTeammatHurt"]=1,
     ["ReportMisKillByTeammate"]=1, ["ReportForbitPick"]=1,
     ["ReportVehicleMoveFlow"]=1, ["ReportSecTgameMovingFlow"]=1,
     ["ReportParachuteData"]=1, ["ReportEquipmentFlow"]=1,
@@ -201,9 +242,36 @@ local BlockedPackets = {
     ["RPC_ClientCoronaLab"]=1, ["CoronaLabReport"]=1, ["CoronaLabData"]=1,
     ["PlayerSecurityInfo"]=1, ["ReportSecurityInfo"]=1, ["SendSecurityData"]=1,
     ["ClientCircleFlow"]=1, ["bReportedModifierException"]=1,
-    ["ReportModifierException"]=1, ["ReportSimulateCharacterLocation"]=1,
-    ["RPC_Client_ShootVertifyRes"]=1, ["BulletHitInfoUploadData"]=1,
-    ["ShootVerifyFailed"]=1, ["AntiCheatReport"]=1,
+    ["ReportModifierException"]=1, ["RPC_Client_ShootVertifyRes"]=1,
+    ["BulletHitInfoUploadData"]=1, ["ShootVerifyFailed"]=1,
+    -- NEW v2: abnormal-activity / behavior-score family
+    ["ReportPlayerBehavior"]=1, ["ReportBehavior"]=1,
+    ["ReportAbnormalBehavior"]=1, ["ReportAbnormalActivity"]=1,
+    ["ReportAbnormal"]=1, ["ReportHighRisk"]=1,
+    ["ReportRiskScore"]=1, ["ReportSuspicion"]=1,
+    ["ReportBehaviorScore"]=1, ["PlayerBehaviorReport"]=1,
+    ["BehaviorScoreReport"]=1, ["AbnormalActivityReport"]=1,
+    ["player_behavior"]=1, ["behavior_score"]=1,
+    ["abnormal_activity"]=1, ["abnormal_behavior"]=1,
+    ["risk_score"]=1, ["trust_score"]=1,
+    ["ReportPlayerTrust"]=1, ["ReportTrustScore"]=1,
+    ["ReportSpeedAnomaly"]=1, ["report_speed_anomaly"]=1,
+    ["ReportMovementAnomaly"]=1, ["report_movement_anomaly"]=1,
+    ["ReportPositionAnomaly"]=1, ["report_position_anomaly"]=1,
+    -- HawkEye patrol (server-side validation snapshots)
+    ["HawkEyeReport"]=1, ["ClientHawkEyeReport"]=1,
+    ["HawkEyeData"]=1, ["ClientHawkEyePatrol"]=1,
+    ["RPC_Server_ClientHawkEyePatrol"]=1,
+    -- Anti-cheat telemetry bundles
+    ["SendAntiCheatData"]=1, ["AntiCheatData"]=1,
+    ["SendSecurityBundle"]=1, ["SecurityBundle"]=1,
+    ["ClientSecurityBundle"]=1, ["PlayerSecurityBundle"]=1,
+    ["SendPlayerStats"]=1, ["PlayerStatsReport"]=1,
+    ["ClientFrameReport"]=1, ["ReportClientFrame"]=1,
+    -- Match telemetry
+    ["MatchTelemetry"]=1, ["SendMatchTelemetry"]=1,
+    ["ReportMatchData"]=1, ["ReportMatchSummary"]=1,
+    ["MatchSummaryReport"]=1, ["ReportEndMatch"]=1,
 }
 
 local BlockedRpcs = {
@@ -214,17 +282,28 @@ local BlockedRpcs = {
     "RPC_Client_ShootVertifyRes",
     "RPC_Client_CoronaLab",
     "RPC_OperationalStats",
+    -- NEW v2
+    "RPC_Server_ReportPlayerBehavior",
+    "RPC_Server_ReportAbnormalBehavior",
+    "RPC_Server_ReportAbnormalActivity",
+    "RPC_Server_ReportMovementAnomaly",
+    "RPC_Server_ReportSpeedAnomaly",
+    "RPC_Server_ClientHawkEyePatrol",
+    "RPC_Server_ReportBehaviorScore",
+    "RPC_Server_ReportPlayerTrust",
+    "RPC_Server_ReportHighRisk",
+    "RPC_Client_ShowFreezeNotice",
+    "RPC_Client_ShowBanNotice",
+    "RPC_Client_ShowAbnormalNotice",
 }
 
 function Shield.BlockNet()
     pcall(function()
         if not NetUtil or not NetUtil.SendPacket then return end
         local current = NetUtil.SendPacket
-        -- If already wrapped, store the true original once
         if not Shield._origSendPacket then
             Shield._origSendPacket = current
         end
-        -- Re-wrap if the engine replaced SendPacket under us
         if current ~= Shield._wrappedSendPacket then
             Shield._origSendPacket = current
             Shield._wrappedSendPacket = function(packetName, ...)
@@ -251,13 +330,31 @@ function Shield.BlockNet()
             _G.SendRPC = Shield._wrappedSendRPC
         end
     end)
+    -- NEW v2: also wrap the reliable RPC dispatcher if present
+    pcall(function()
+        if not _G.NetUtil then return end
+        if not NetUtil.SendReliablePacket then return end
+        local current = NetUtil.SendReliablePacket
+        if not Shield._origSendReliable then
+            Shield._origSendReliable = current
+        end
+        if current ~= Shield._wrappedSendReliable then
+            Shield._origSendReliable = current
+            Shield._wrappedSendReliable = function(packetName, ...)
+                if BlockedPackets[packetName] then return nil end
+                return Shield._origSendReliable(packetName, ...)
+            end
+            NetUtil.SendReliablePacket = Shield._wrappedSendReliable
+        end
+    end)
 end
 
 function Shield.NeutralizeSubSystems()
     pcall(function()
         local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
         if not mgr then return end
-        local names = {"AFKReportorSubsystem","ClientDataStatistcsSubsystem",
+        local names = {
+            "AFKReportorSubsystem","ClientDataStatistcsSubsystem",
             "AvatarExceptionSubsystem","ShootVerifySubSystemClient",
             "MemoryCheckSubsystem","SpeedCheckSubsystem","WallCheckSubsystem",
             "FileCheckSubsystem","BehaviorScoreSubsystem","CoronaLabSubsystem",
@@ -272,17 +369,30 @@ function Shield.NeutralizeSubSystems()
             "ClientESPDetectionSubsystem","ClientAimTrackingSubsystem",
             "ClientRenderCheckSubsystem","ClientMemoryGuardSubsystem",
             "ClientKernelCheckSubsystem","ClientWallhackDetectionSubsystem",
-            "ClientAntiCheatSubsystem","ClientSecMrpcsFlowSubsystem"}
+            "ClientAntiCheatSubsystem","ClientSecMrpcsFlowSubsystem",
+            -- NEW v2
+            "AbnormalActivitySubsystem","PlayerBehaviorSubsystem",
+            "RiskScoreSubsystem","TrustScoreSubsystem",
+            "BehaviorAnalysisSubsystem","MovementAnomalySubsystem",
+            "PositionAnomalySubsystem","ClientSpeedCheckSubsystem",
+            "SpeedAnomalySubsystem","ClientBehaviorTracker",
+        }
         for _, name in ipairs(names) do
             local sub = mgr:Get(name)
             if sub then
                 pcall(function()
                     _MuteObject(sub)
-                    for _, tm in ipairs({"timer","heartbeatTimer","reportTimer"}) do
+                    for _, tm in ipairs({"timer","heartbeatTimer","reportTimer",
+                                         "scoreTimer","analysisTimer"}) do
                         if sub[tm] then
                             pcall(function() sub:RemoveGameTimer(sub[tm]) end)
                         end
                     end
+                    sub.RiskScore = 0
+                    sub.BehaviorScore = 100
+                    sub.AbnormalScore = 0
+                    sub.SuspicionScore = 0
+                    sub.TrustScore = 100
                 end)
             end
         end
@@ -301,7 +411,10 @@ function Shield.NeutralizeHiggs()
             "RPC_Client_ShootVertifyRes",
             "RPC_Server_ReportSimulateCharacterLocation",
             "DisableHiggsBoson","CheckMHActive","ReportViolation",
-            "ProcessSecurityEvent","ValidatePlayer","CheckIntegrity"}
+            "ProcessSecurityEvent","ValidatePlayer","CheckIntegrity",
+            -- NEW v2
+            "ReportAbnormal","ReportBehavior","ReportSpeedAnomaly",
+            "CheckSpeedAnomaly","ValidateMovement","ValidatePosition"}
         for _, m in ipairs(methods) do
             if Higgs[m] then Higgs[m] = _NoNil end
         end
@@ -317,7 +430,8 @@ function Shield.NeutralizeGlobalFlows()
     pcall(function()
         if not _G.GameplayCallbacks then _G.GameplayCallbacks = {} end
         local GC = _G.GameplayCallbacks
-        local flows = {"ReportAimFlow","ReportHitFlow","ReportAttackFlow",
+        local flows = {
+            "ReportAimFlow","ReportHitFlow","ReportAttackFlow",
             "ReportSecAttackFlow","ReportFireArms","ReportVerifyInfoFlow",
             "ReportMrpcsFlow","ReportPlayerBehavior","ReportTeammatHurt",
             "ReportMisKillByTeammate","ReportForbitPick",
@@ -329,7 +443,16 @@ function Shield.NeutralizeGlobalFlows()
             "ReportDSNetRate","ReportCircleFlow","ReportSecMrpcsFlow",
             "SendTssSdkAntiDataToLobby","SendClientStats",
             "SendServerAvgTickDelta","SwiftHawk","ClientSwiftHawk",
-            "ClientSwiftHawkWithParams","ClientSecMrpcsFlow","MrpcsData"}
+            "ClientSwiftHawkWithParams","ClientSecMrpcsFlow","MrpcsData",
+            -- NEW v2
+            "ReportAbnormalBehavior","ReportAbnormalActivity",
+            "ReportAbnormal","ReportHighRisk","ReportRiskScore",
+            "ReportSuspicion","ReportBehaviorScore","ReportPlayerTrust",
+            "ReportMovementAnomaly","ReportSpeedAnomaly","ReportPositionAnomaly",
+            "ClientHawkEyePatrol","HawkEyeReport",
+            "SendAntiCheatData","SendSecurityBundle",
+            "SendMatchTelemetry","ReportMatchData","ReportMatchSummary",
+        }
         for _, f in ipairs(flows) do
             if _G[f] then _G[f] = _NoOp end
             GC[f] = _NoOp
@@ -348,23 +471,57 @@ function Shield.NeutralizeTss()
             local low = string.lower(data)
             if low:find("report", 1, true) or low:find("exception", 1, true)
                or low:find("cheat", 1, true) or low:find("violation", 1, true)
-               or low:find("hack", 1, true) or low:find("verify", 1, true) then
+               or low:find("hack", 1, true) or low:find("verify", 1, true)
+               or low:find("abnormal", 1, true) or low:find("behavior", 1, true)
+               or low:find("freeze", 1, true) then
                 return
             end
         end
-        tss.GetFileMD5         = _NoStr
+        tss.GetFileMD5          = _NoStr
         tss.VerifyFileSignature = _NoOp
-        tss.SendReportInfo     = _NoNil
-        tss.ScanMemory         = _NoOp
-        tss.IsEmulator         = _NoFalse
+        tss.SendReportInfo      = _NoNil
+        tss.ScanMemory          = _NoOp
+        tss.IsEmulator          = _NoFalse
         tss.GetTssSdkReportInfo = _NoStr
-        tss.CheckEnvironment   = _NoOp
-        tss.VerifyProcess      = _NoOp
+        tss.CheckEnvironment    = _NoOp
+        tss.VerifyProcess       = _NoOp
+    end)
+end
+
+-- NEW v2: suppress the client-side freeze / abnormal notice popup if it
+-- ever gets through. This doesn't undo a server-side freeze but stops the
+-- modal from showing so the match can be exited cleanly.
+function Shield.SuppressNotices()
+    pcall(function()
+        local Msg = package.loaded["client.slua.logic.common.logic_common_msg_box"]
+        if Msg and Msg.Show and not Msg._WajdaanWrapped then
+            local orig = Msg.Show
+            Msg.Show = function(msgType, title, content, ...)
+                local t = tostring(title or ""):lower()
+                local c = tostring(content or ""):lower()
+                if t:find("notice") or t:find("freeze") or t:find("ban")
+                   or c:find("abnormal") or c:find("frozen") or c:find("violation")
+                   or c:find("banned") or c:find("suspended") then
+                    return
+                end
+                return orig(msgType, title, content, ...)
+            end
+            Msg._WajdaanWrapped = true
+        end
+    end)
+    pcall(function()
+        local mgr = require("GameLua.GameCore.Module.Subsystem.SubsystemMgr")
+        if not mgr then return end
+        for _, name in ipairs({"NoticeSubsystem","BanNoticeSubsystem",
+                               "FreezeNoticeSubsystem","UINoticeSubsystem"}) do
+            local sub = mgr:Get(name)
+            if sub then _MuteObject(sub) end
+        end
     end)
 end
 
 function Shield.Hum()
-    A.Up.Heartbeat = math.random(15, 45)
+    A.Up.Heartbeat = math.random(25, 60)
     A.Up.PingJitter = math.random(-12, 18)
     pcall(function()
         if debug and debug.getinfo then
@@ -404,6 +561,7 @@ function Shield.InstallAll()
     Shield.NeutralizeHiggs()
     Shield.NeutralizeGlobalFlows()
     Shield.NeutralizeTss()
+    Shield.SuppressNotices()
     Shield.Hum()
     pcall(function()
         local KSL = import("KismetSystemLibrary")
@@ -414,8 +572,6 @@ function Shield.InstallAll()
     A.Up.Shielded = true
 end
 
--- Called on every match entry: re-wraps net and re-mutes subsystems without
--- the one-shot guard blocking us.
 function Shield.Refresh()
     Shield.BlockNet()
     Shield.NeutralizeSubSystems()
@@ -423,15 +579,18 @@ function Shield.Refresh()
     Shield.NeutralizeGlobalFlows()
     BanShield.SpoofSubsystems()
     BanShield.KillTssSdk()
+    Shield.SuppressNotices()
 end
 
 -- ----------------------------------------------------------------------------
--- SPEED HACK — core state
+-- SPEED HACK — core state (v2: burst pattern + safe caps)
 -- ----------------------------------------------------------------------------
 _G.SpeedHackState = _G.SpeedHackState or {
     active = false, modifyId = nil, currentChar = nil, syncTimer = 0,
-    currentSpeed = 300, lastBeatTick = 0, applyMethod = nil, diagMsg = "",
-    saved = {}, lastDiagShow = 0, isBoosted = false
+    currentSpeed = 135, lastBeatTick = 0, applyMethod = nil, diagMsg = "",
+    saved = {}, lastDiagShow = 0, isBoosted = false,
+    -- NEW v2: burst state
+    burstActive = false, burstEndAt = 0, burstState = "off",
 }
 local SH = _G.SpeedHackState
 
@@ -550,7 +709,7 @@ local function SH_ApplyMovement(char, pct)
         local base   = SH.saved.walkSpeed or 480
         local target = base * (pct / 100.0)
         if target < 500  then target = 500  end
-        local cap    = A.Config.SpeedStealthCap or 420
+        local cap    = A.Config.SpeedStealthCap or 140
         local capRaw = base * (cap / 100.0)
         if target > capRaw then target = capRaw end
         if target > 4000 then target = 4000 end
@@ -561,15 +720,8 @@ local function SH_ApplyMovement(char, pct)
             cm.MaxAcceleration = math.max(SH.saved.accel, target * 4)
         end
         if cm.AirControl ~= nil then cm.AirControl = 1.0 end
-        if cm.GravityScale and SH.saved.gravity then
-            cm.GravityScale = SH.saved.gravity * 0.80
-        end
-        if cm.JumpZVelocity and SH.saved.jumpZ then
-            cm.JumpZVelocity = SH.saved.jumpZ * 1.30
-        end
-        if cm.MaxFallSpeed and SH.saved.maxFall then
-            cm.MaxFallSpeed = SH.saved.maxFall * 1.40
-        end
+        -- NOTE: v1 altered gravity/jumpZ/maxFall — that's a HUGE detection
+        -- signal. Do NOT touch them in v2 unless the user explicitly asks.
         ok = true
     end)
     return ok
@@ -577,7 +729,7 @@ end
 
 local function SH_RandomPct(basePct)
     if not A.Config.SpeedRandomize then return basePct end
-    local rng = A.Config.SpeedRandomRange or 0.20
+    local rng = A.Config.SpeedRandomRange or 0.08
     local v   = 1.0 + (math.random() * 2 * rng) - rng
     local out = basePct * v
     if out < 100 then out = 100 end
@@ -585,27 +737,74 @@ local function SH_RandomPct(basePct)
     return out
 end
 
+-- NEW v2: burst pattern. Boosted for a few seconds, normal for a few
+-- seconds. Breaks the sustained-movement window most heuristics need.
+local function SH_UpdateBurst(now)
+    if now < SH.burstEndAt then return SH.burstActive end
+    if SH.burstActive then
+        -- switch to off
+        SH.burstActive = false
+        SH.burstState  = "off"
+        local offMin = A.Config.SpeedBurstOffMin or 1.0
+        local offMax = A.Config.SpeedBurstOffMax or 3.0
+        local dur = offMin + math.random() * (offMax - offMin)
+        SH.burstEndAt = now + dur
+    else
+        -- switch to on
+        SH.burstActive = true
+        SH.burstState  = "on"
+        local onMin = A.Config.SpeedBurstOnMin or 2.0
+        local onMax = A.Config.SpeedBurstOnMax or 4.0
+        local dur = onMin + math.random() * (onMax - onMin)
+        SH.burstEndAt = now + dur
+    end
+    return SH.burstActive
+end
+
+-- v2: no-op — server sync was making detection worse. Kept as stub so
+-- any external calls don't error.
 local function SH_ServerSync(char)
-    if not A.Config.SpeedServerSync then return end
-    if not Around(char) then return end
-    pcall(function()
-        if char.ForceNetUpdate then char:ForceNetUpdate() end
-        local cm = char.STCharacterMovement or char.CharacterMovement
-        if not Around(cm) then return end
-        local pos = char:K2_GetActorLocation()
-        if not pos then return end
-        local vel = cm.Velocity or char:GetVelocity()
-        if not vel then return end
-        local jx = math.random(-12, 12)
-        local jy = math.random(-12, 12)
-        local jz = math.random(-6, 6)
-        if cm.ServerMove then
-            pcall(function()
-                cm:ServerMove(os.clock() * 1000, FVector(0, 0, 0),
-                    FVector(pos.X + jx, pos.Y + jy, pos.Z + jz), vel)
-            end)
+    -- disabled on purpose
+end
+
+-- Context check — don't boost during states where the server's expected
+-- speed is already low and a boost is super obvious.
+local function SH_ShouldBoost(char)
+    if not char then return false end
+    local ok, result = pcall(function()
+        -- Pawn state checks (downed, healing, parachuting, vehicle)
+        if char.HasState then
+            local EP = import("EPawnState")
+            if EP then
+                if EP.Dying or EP.NearDeath or EP.Dead then
+                    if char:HasState(EP.Dying) or char:HasState(EP.NearDeath)
+                       or char:HasState(EP.Dead) then return false end
+                end
+                if EP.AttachToOther and char:HasState(EP.AttachToOther) then return false end
+                if EP.Parachute and char:HasState(EP.Parachute) then return false end
+            end
         end
+        -- Vehicle check
+        if char.GetVehicleBase then
+            local v = char:GetVehicleBase()
+            if Around(v) then return false end
+        end
+        -- Movement mode check — don't boost while swimming/flying
+        local cm = char.STCharacterMovement or char.CharacterMovement
+        if Around(cm) then
+            local EM = import("EMovementMode")
+            if EM then
+                if cm.MovementMode == EM.MOVE_Swimming
+                   or cm.MovementMode == EM.MOVE_Flying
+                   or cm.MovementMode == EM.MOVE_Falling then
+                    return false
+                end
+            end
+        end
+        return true
     end)
+    if not ok then return true end
+    return result ~= false
 end
 
 function _SH_Update()
@@ -614,6 +813,8 @@ function _SH_Update()
             SH_Remove(SH.currentChar)
             SH.currentChar = nil
         end
+        SH.burstActive = false
+        SH.burstState  = "off"
         return
     end
     local now = os.clock()
@@ -628,14 +829,37 @@ function _SH_Update()
 
     if SH.currentChar ~= char then
         if SH.currentChar then SH_Remove(SH.currentChar) end
-        SH.saved     = {}
-        SH.modifyId  = nil
-        SH.isBoosted = false
+        SH.saved       = {}
+        SH.modifyId    = nil
+        SH.isBoosted   = false
         SH.currentChar = char
+        SH.burstEndAt  = 0
+        SH.burstActive = false
+        SH.burstState  = "off"
     end
 
-    local finalPct = SH_RandomPct(A.Config.SpeedPercent or 300)
-    local cap = A.Config.SpeedStealthCap or 420
+    -- Burst gate
+    local boosting = SH_UpdateBurst(now)
+    -- Context gate
+    if boosting and not SH_ShouldBoost(char) then
+        boosting = false
+        SH.burstState = "ctx-off"
+    end
+
+    if not boosting then
+        -- Restore originals and clear attr each off-burst
+        SH_RemoveAttr(char)
+        if SH.isBoosted then
+            SH_RestoreOriginals(char)
+            SH.isBoosted = false
+        end
+        SH.applyMethod = "burst-off"
+        SH.diagMsg = string.format("off (%.0f%%)", A.Config.SpeedPercent or 135)
+        return
+    end
+
+    local finalPct = SH_RandomPct(A.Config.SpeedPercent or 135)
+    local cap = A.Config.SpeedStealthCap or 140
     if finalPct > cap then finalPct = cap end
     SH.currentSpeed = finalPct
 
@@ -648,14 +872,6 @@ function _SH_Update()
     else
         SH_ApplyMovement(char, math.min(finalPct, 130))
         SH.applyMethod = "Move-only(safe)"
-    end
-
-    if A.Config.SpeedServerSync then
-        SH.syncTimer = (SH.syncTimer or 0) + 0.10
-        if SH.syncTimer >= (A.Config.SpeedSyncInterval or 0.45) then
-            SH.syncTimer = 0
-            SH_ServerSync(char)
-        end
     end
 
     SH.diagMsg = string.format("%.0f%% | %s", finalPct, SH.applyMethod)
@@ -671,6 +887,8 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
+        SH.burstActive  = false
+        SH.burstState   = "off"
         OnScreen("[SpeedHack] OFF")
     else
         SH.lastBeatTick = 0
@@ -679,6 +897,9 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
+        SH.burstEndAt   = 0
+        SH.burstActive  = false
+        SH.burstState   = "off"
         OnScreen("[SpeedHack] ON")
     end
     if _G.FloatingBtn and _G.FloatingBtn.Refresh then _G.FloatingBtn.Refresh() end
@@ -686,9 +907,10 @@ function SetMemorySpeedHack(enabled)
 end
 
 function SetMemorySpeedPercent(val)
-    val = tonumber(val) or 300
+    val = tonumber(val) or 135
     if val < 100 then val = 100 end
-    if val > 500 then val = 500 end
+    -- hard cap at 140 — the safe zone
+    if val > 140 then val = 140 end
     A.Config.SpeedPercent = val
     if A.Config.SpeedHack then SH.lastBeatTick = 0 end
 end
@@ -698,7 +920,7 @@ function SpeedHackBeatTick()
 end
 
 -- ----------------------------------------------------------------------------
--- FLOATING SPEED BUTTON — re-hooks every match
+-- FLOATING SPEED BUTTON
 -- ----------------------------------------------------------------------------
 _G.FloatingBtn = _G.FloatingBtn or {}
 local FB = _G.FloatingBtn
@@ -719,8 +941,19 @@ function FB.Draw()
         local sh = import("ScriptHelperClient")
         if not sh or not sh.AddOnScreenDebugMessage then return end
         local on    = A.Config.SpeedHack == true
-        local label = on and "  [ SPEED ON  ]  " or "  [ SPEED OFF ]  "
-        local col   = on and {R=0, G=255, B=0, A=255} or {R=255, G=60, B=60, A=255}
+        local burst = SH.burstState or "off"
+        local label
+        if not on then
+            label = "  [ SPEED OFF ]  "
+        elseif burst == "on" then
+            label = "  [ SPEED ON ]  "
+        else
+            label = "  [ SPEED REST ]  "
+        end
+        local col
+        if not on then col = {R=255, G=60, B=60, A=255}
+        elseif burst == "on" then col = {R=0, G=255, B=0, A=255}
+        else col = {R=255, G=200, B=0, A=255} end
         sh.AddOnScreenDebugMessage(label, FB.msgKey, 0.30, col,
             {X=FB.x, Y=FB.y, Scale=2.5, TextScale=2.5, bOverridePosition=true})
     end)
@@ -733,17 +966,13 @@ end
 
 function FB.Hook(pc)
     if not Around(pc) then return end
-    -- Force re-hook if the PC object changed or the wrapper is missing
     if FB.lastPc == pc and pc._FB_TouchOrig ~= nil then return end
-
     FB.hooked = true
     FB.lastPc = pc
 
     pcall(function()
         if type(pc.InputTouch) ~= "function" then return end
-        -- If we already own a wrapper, don't double-wrap
         if pc._FB_TouchOrig then
-            -- Reinstall by restoring original first
             pc.InputTouch = pc._FB_TouchOrig
             pc._FB_TouchOrig = nil
         end
@@ -805,7 +1034,7 @@ function FB.Tick(pc)
 end
 
 -- ----------------------------------------------------------------------------
--- SOKU TOGGLE — UMG button, rebuilds per match
+-- SOKU TOGGLE — UMG button
 -- ----------------------------------------------------------------------------
 _G.SokuToggle = _G.SokuToggle or {}
 local STog = _G.SokuToggle
@@ -838,10 +1067,7 @@ function STog.GetCanvas()
         if Around(MainUI.CanvasPanel_0) then c = MainUI.CanvasPanel_0
         elseif Around(MainUI.CanvasPanel_42) then c = MainUI.CanvasPanel_42 end
     end)
-    if Around(c) then
-        STog.Canvas = c
-        return c
-    end
+    if Around(c) then STog.Canvas = c return c end
     return nil
 end
 
@@ -864,9 +1090,7 @@ end
 function STog.Toggle()
     pcall(function() SetMemorySpeedHack(not A.Config.SpeedHack) end)
     STog.UpdateUI()
-    if _G.FloatingBtn and _G.FloatingBtn.Refresh then
-        pcall(_G.FloatingBtn.Refresh)
-    end
+    if _G.FloatingBtn and _G.FloatingBtn.Refresh then pcall(_G.FloatingBtn.Refresh) end
 end
 
 function STog.CreateUI()
@@ -963,7 +1187,6 @@ function STog.CreateUI()
     return true
 end
 
--- Force a full rebuild on match transition
 function STog.ResetForNewMatch()
     STog.UI     = nil
     STog.Button = nil
@@ -1001,7 +1224,7 @@ function STog.Start()
 end
 
 -- ----------------------------------------------------------------------------
--- SETTINGS MENU — re-injects on every match entry
+-- SETTINGS MENU
 -- ----------------------------------------------------------------------------
 local Menu = {}
 
@@ -1039,7 +1262,6 @@ function Menu.Wire()
     local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
     if not okPd or not pageDef or not okCat or not catalog then return end
 
-    -- Strip our keys from any existing stack
     local stack = {}
     if pageDef.ModMenu and pageDef.ModMenu.Category then
         for _, cat in ipairs(pageDef.ModMenu.Category) do
@@ -1067,14 +1289,14 @@ function Menu.Wire()
     local speedSlider = {
         Key = "ModMenu_SpeedPercent",
         UI  = alias.Slider,
-        Text = "   Speed % (100-420 stealth)",
+        Text = "   Speed % (safe 100-140)",
         ExpandHandle = "ModMenu_SpeedHack_Ex",
         MinValue = 0, MaxValue = 100, min = 0, max = 100,
         GetFunc = function()
-            return ((A.Config.SpeedPercent or 300) - 100) / 3.20
+            return ((A.Config.SpeedPercent or 135) - 100) / 0.40
         end,
         SetFunc = function(c, v)
-            SetMemorySpeedPercent(100 + (v * 3.20))
+            SetMemorySpeedPercent(100 + (v * 0.40))
             return true
         end
     }
@@ -1106,7 +1328,7 @@ function Menu.Wire()
 end
 
 -- ----------------------------------------------------------------------------
--- MAIN LOOP — PC-owned timer, survives match transitions
+-- MAIN LOOP
 -- ----------------------------------------------------------------------------
 local _timerPC     = nil
 local _timerActive = false
@@ -1115,21 +1337,21 @@ local _lastPC      = nil
 local _menuTickAt  = 0
 
 local function OnNewMatch(pc)
-    -- Reset everything that dies on match transition
     STog.ResetForNewMatch()
     SH.currentChar = nil
     SH.saved = {}
     SH.modifyId = nil
     SH.isBoosted = false
     SH.lastBeatTick = 0
-    -- Force input re-hook
+    SH.burstActive = false
+    SH.burstEndAt = 0
+    SH.burstState = "off"
     if Around(pc) then
         pc._FB_TouchOrig = nil
         pc._FB_KeyOrig = nil
         FB.lastPc = nil
         FB.Hook(pc)
     end
-    -- Re-inject settings page and re-arm shield
     pcall(Menu.Wire)
     pcall(Shield.Refresh)
     pcall(Shield.InstallAll)
@@ -1139,26 +1361,20 @@ local function Tick()
     local pc = GetCurrentPC()
     if not Around(pc) then return end
 
-    -- Detect PC change
     if _lastPC ~= pc then
         _lastPC = pc
         OnNewMatch(pc)
     end
 
-    -- Detect character change (match start / respawn)
     local char = SH_GetChar()
     if char and char ~= _lastChar then
         _lastChar = char
         OnNewMatch(pc)
     end
 
-    -- 1) Speed hack tick
     pcall(SpeedHackBeatTick)
-
-    -- 2) Floating button
     pcall(FB.Tick, pc)
 
-    -- 3) UMG toggle — recreate if dead
     pcall(function()
         if not Around(STog.UI) then
             STog.Canvas = nil
@@ -1171,14 +1387,12 @@ local function Tick()
         if cur ~= STog._lastState then STog.UpdateUI() end
     end)
 
-    -- 4) Settings menu — re-inject on a slow cadence
     local now = os.clock()
     if now - _menuTickAt > 1.0 then
         _menuTickAt = now
         pcall(Menu.Wire)
     end
 
-    -- 5) Diag overlay
     if A.Config.SpeedHack and SH.diagMsg ~= "" and SH.lastBeatTick > 0 then
         local t = os.clock()
         if not SH.lastDiagShow or t - SH.lastDiagShow > 1.0 then
@@ -1208,19 +1422,15 @@ local function EnsureTimer(pc)
     end)
 end
 
--- ----------------------------------------------------------------------------
--- BOOT — no auth gate, shield installs immediately
--- ----------------------------------------------------------------------------
 pcall(function()
     Shield.InstallAll()
     Menu.Wire()
     STog.Start()
     local pc = GetCurrentPC()
     if pc then EnsureTimer(pc) end
-    OnScreen("[Wajdaan] Standalone loaded. Shield active. Speed ready.")
+    OnScreen("[Wajdaan v2] Safe speed + hardened shield loaded.")
 end)
 
--- Also attach a fallback ticker in case the PC timer path fails early
 local _fallbackAt = 0
 local function FallbackTick()
     local pc = GetCurrentPC()
