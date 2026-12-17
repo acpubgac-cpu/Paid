@@ -11085,6 +11085,12 @@ local ITEMS = {
     1101005082, -- Lồng Đèn Bí Ngô - Groza (Cấp 5)
     1101005090, -- Di Tích Thượng Cổ - Groza (Cấp 5)
     1101005105, -- Singam Roar - Groza (Cấp 5)
+1407341, -- RYAN School Uniform Set
+1407339, -- APEACH Set
+1405207, -- Ryan Set
+    1405208, -- Apeach Set
+1402157, -- Apeach Headpiece
+    1402158, -- Ryan Headpiece
 
     -- [ QBZ & Mk47 & G36C & Honey Badger & FAMAS & ASM Abakan & ACE32 ]
     1101007046, -- Công Chúa Hắc Ám - QBZ (Cấp 7)
