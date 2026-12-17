@@ -12185,6 +12185,12 @@ local ITEMS = {
     1406387, -- Plugsuit Evangelion Asuka
     1406388, -- Plugsuit Evangelion Mari
     1406389, -- Plugsuit Evangelion Kaworu
+	1407341, -- RYAN School Uniform Set
+1407339, -- APEACH Set
+1405207, -- Ryan Set
+    1405208, -- Apeach Set
+1402157, -- Apeach Headpiece
+    1402158, -- Ryan Headpiece
 
     -- [ Attack on Titan Collab ]
     1407563, -- Trang Phục Nhân Vật Eren Jaeger
