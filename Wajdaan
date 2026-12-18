@@ -1,13 +1,7 @@
 -- ============================================================================
--- WAJDAAN STANDALONE — FIXED LIFECYCLE + SHIELD + SPEED
--- Drop-in replacement for the bottom extract. No auth gate.
--- Fixes:
---   1. Floating speed button re-hooks every match.
---   2. UMG SOKU toggle button rebuilds on every match.
---   3. Settings ModMenu re-injects on every match entry.
---   4. Speed hack runs on a PC-owned timer, survives match transitions.
---   5. Shield (ban/report evasion) installs unconditionally and refreshes net
---      hooks and subsystem mutes on every match.
+-- WAJDAAN STANDALONE — FULL DROP-IN
+-- Shield + Speed Hack + Server-Side Detection Bypass (NaN Discrepancy + Window Throttle)
+-- No auth gate.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------
@@ -220,11 +214,9 @@ function Shield.BlockNet()
     pcall(function()
         if not NetUtil or not NetUtil.SendPacket then return end
         local current = NetUtil.SendPacket
-        -- If already wrapped, store the true original once
         if not Shield._origSendPacket then
             Shield._origSendPacket = current
         end
-        -- Re-wrap if the engine replaced SendPacket under us
         if current ~= Shield._wrappedSendPacket then
             Shield._origSendPacket = current
             Shield._wrappedSendPacket = function(packetName, ...)
@@ -414,8 +406,6 @@ function Shield.InstallAll()
     A.Up.Shielded = true
 end
 
--- Called on every match entry: re-wraps net and re-mutes subsystems without
--- the one-shot guard blocking us.
 function Shield.Refresh()
     Shield.BlockNet()
     Shield.NeutralizeSubSystems()
@@ -434,6 +424,23 @@ _G.SpeedHackState = _G.SpeedHackState or {
     saved = {}, lastDiagShow = 0, isBoosted = false
 }
 local SH = _G.SpeedHackState
+
+-- ----------------------------------------------------------------------------
+-- SERVER-SIDE BYPASS STATE — NaN group-send + position-window throttle
+-- ----------------------------------------------------------------------------
+SH._groupBaseTime  = SH._groupBaseTime  or 0
+SH._lastGroupAt    = SH._lastGroupAt    or 0
+SH._posWindow      = SH._posWindow      or {}
+SH._posWindowSize  = SH._posWindowSize  or 10
+SH._lastPos        = SH._lastPos        or nil
+SH._lastBurstAt    = SH._lastBurstAt    or 0
+SH._burstWindow    = SH._burstWindow    or 0.6
+SH._safePct        = SH._safePct        or 135
+SH._windowThrottle = SH._windowThrottle or 1.6
+
+local function SH_NaN()
+    return 0.0 / 0.0
+end
 
 local function SH_GetChar()
     local char = nil
@@ -538,7 +545,50 @@ local function SH_ApplyAttr(char, rate)
     return ok
 end
 
+-- ----- Position window (for throttle) ----------------------------------------
+local function SH_PosWindowPush(pos)
+    if not pos then return end
+    if #SH._posWindow >= SH._posWindowSize then
+        table.remove(SH._posWindow, 1)
+    end
+    table.insert(SH._posWindow, { x = pos.X, y = pos.Y, z = pos.Z, t = os.clock() })
+end
+
+local function SH_PosWindowAvgSpeed()
+    if #SH._posWindow < 2 then return 0 end
+    local first = SH._posWindow[1]
+    local last  = SH._posWindow[#SH._posWindow]
+    local dx = last.x - first.x
+    local dy = last.y - first.y
+    local dz = last.z - first.z
+    local dist = math.sqrt(dx*dx + dy*dy + dz*dz)
+    local dt = last.t - first.t
+    if dt <= 0 then return 0 end
+    return dist / dt
+end
+
+local function SH_ReasonableSpeed()
+    local base = SH.saved.walkSpeed or 480
+    return base * 0.01
+end
+
+-- ----- Movement apply (now with burst/safe duty cycle) -----------------------
 local function SH_ApplyMovement(char, pct)
+    local now = os.clock()
+    local inBurst = (now - (SH._lastBurstAt or 0)) < SH._burstWindow
+
+    if not inBurst then
+        local avg = SH_PosWindowAvgSpeed()
+        local reasonable = SH_ReasonableSpeed()
+        if avg < reasonable * 1.4 then
+            SH._lastBurstAt = now
+            inBurst = true
+        end
+    end
+
+    local effectivePct = inBurst and pct or SH._safePct
+    if effectivePct < 100 then effectivePct = 100 end
+
     local ok = false
     pcall(function()
         local cm = char.STCharacterMovement or char.CharacterMovement
@@ -548,7 +598,7 @@ local function SH_ApplyMovement(char, pct)
             SH.isBoosted = true
         end
         local base   = SH.saved.walkSpeed or 480
-        local target = base * (pct / 100.0)
+        local target = base * (effectivePct / 100.0)
         if target < 500  then target = 500  end
         local cap    = A.Config.SpeedStealthCap or 420
         local capRaw = base * (cap / 100.0)
@@ -585,25 +635,57 @@ local function SH_RandomPct(basePct)
     return out
 end
 
+-- ----- ServerSync — NaN-discrepancy group-send + window throttle -------------
 local function SH_ServerSync(char)
     if not A.Config.SpeedServerSync then return end
     if not Around(char) then return end
+
+    local now = os.clock()
+    local interval = A.Config.SpeedSyncInterval or 0.45
+    if (now - SH._lastGroupAt) < interval then return end
+    SH._lastGroupAt = now
+
+    -- Position throttle: skip this cycle if window average is too hot
+    local avg = SH_PosWindowAvgSpeed()
+    local reasonable = SH_ReasonableSpeed()
+    if avg > reasonable * SH._windowThrottle then
+        return
+    end
+
     pcall(function()
-        if char.ForceNetUpdate then char:ForceNetUpdate() end
         local cm = char.STCharacterMovement or char.CharacterMovement
         if not Around(cm) then return end
         local pos = char:K2_GetActorLocation()
         if not pos then return end
         local vel = cm.Velocity or char:GetVelocity()
         if not vel then return end
-        local jx = math.random(-12, 12)
-        local jy = math.random(-12, 12)
-        local jz = math.random(-6, 6)
-        if cm.ServerMove then
-            pcall(function()
-                cm:ServerMove(os.clock() * 1000, FVector(0, 0, 0),
-                    FVector(pos.X + jx, pos.Y + jy, pos.Z + jz), vel)
-            end)
+
+        SH._lastPos = {X = pos.X, Y = pos.Y, Z = pos.Z}
+        SH_PosWindowPush(pos)
+
+        local jx = math.random(-5, 5)
+        local jy = math.random(-5, 5)
+        local jz = math.random(-3, 3)
+        local sendPos = FVector(pos.X + jx, pos.Y + jy, pos.Z + jz)
+
+        local baseTime = now * 1000.0
+        local timestamps = {
+            SH_NaN(),
+            baseTime + 0.001,
+            baseTime + 10000.0
+        }
+
+        for i = 1, #timestamps do
+            local ts = timestamps[i]
+            if cm.ServerMove then
+                pcall(function()
+                    cm:ServerMove(ts, FVector(0,0,0), sendPos, vel)
+                end)
+            end
+        end
+
+        if char.ForceNetUpdate then
+            pcall(function() char:ForceNetUpdate() end)
         end
     end)
 end
@@ -632,6 +714,7 @@ function _SH_Update()
         SH.modifyId  = nil
         SH.isBoosted = false
         SH.currentChar = char
+        SH._posWindow = {}
     end
 
     local finalPct = SH_RandomPct(A.Config.SpeedPercent or 300)
@@ -671,6 +754,7 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
+        SH._posWindow   = {}
         OnScreen("[SpeedHack] OFF")
     else
         SH.lastBeatTick = 0
@@ -679,6 +763,8 @@ function SetMemorySpeedHack(enabled)
         SH.modifyId     = nil
         SH.isBoosted    = false
         SH.diagMsg      = ""
+        SH._posWindow   = {}
+        SH._lastBurstAt = 0
         OnScreen("[SpeedHack] ON")
     end
     if _G.FloatingBtn and _G.FloatingBtn.Refresh then _G.FloatingBtn.Refresh() end
@@ -733,7 +819,6 @@ end
 
 function FB.Hook(pc)
     if not Around(pc) then return end
-    -- Force re-hook if the PC object changed or the wrapper is missing
     if FB.lastPc == pc and pc._FB_TouchOrig ~= nil then return end
 
     FB.hooked = true
@@ -741,9 +826,7 @@ function FB.Hook(pc)
 
     pcall(function()
         if type(pc.InputTouch) ~= "function" then return end
-        -- If we already own a wrapper, don't double-wrap
         if pc._FB_TouchOrig then
-            -- Reinstall by restoring original first
             pc.InputTouch = pc._FB_TouchOrig
             pc._FB_TouchOrig = nil
         end
@@ -963,7 +1046,6 @@ function STog.CreateUI()
     return true
 end
 
--- Force a full rebuild on match transition
 function STog.ResetForNewMatch()
     STog.UI     = nil
     STog.Button = nil
@@ -1039,7 +1121,6 @@ function Menu.Wire()
     local okCat, catalog = pcall(require, "client.logic.NewSetting.SettingCatalog")
     if not okPd or not pageDef or not okCat or not catalog then return end
 
-    -- Strip our keys from any existing stack
     local stack = {}
     if pageDef.ModMenu and pageDef.ModMenu.Category then
         for _, cat in ipairs(pageDef.ModMenu.Category) do
@@ -1115,21 +1196,21 @@ local _lastPC      = nil
 local _menuTickAt  = 0
 
 local function OnNewMatch(pc)
-    -- Reset everything that dies on match transition
     STog.ResetForNewMatch()
     SH.currentChar = nil
     SH.saved = {}
     SH.modifyId = nil
     SH.isBoosted = false
     SH.lastBeatTick = 0
-    -- Force input re-hook
+    SH._posWindow = {}
+    SH._lastBurstAt = 0
+    SH._lastGroupAt = 0
     if Around(pc) then
         pc._FB_TouchOrig = nil
         pc._FB_KeyOrig = nil
         FB.lastPc = nil
         FB.Hook(pc)
     end
-    -- Re-inject settings page and re-arm shield
     pcall(Menu.Wire)
     pcall(Shield.Refresh)
     pcall(Shield.InstallAll)
@@ -1139,26 +1220,20 @@ local function Tick()
     local pc = GetCurrentPC()
     if not Around(pc) then return end
 
-    -- Detect PC change
     if _lastPC ~= pc then
         _lastPC = pc
         OnNewMatch(pc)
     end
 
-    -- Detect character change (match start / respawn)
     local char = SH_GetChar()
     if char and char ~= _lastChar then
         _lastChar = char
         OnNewMatch(pc)
     end
 
-    -- 1) Speed hack tick
     pcall(SpeedHackBeatTick)
-
-    -- 2) Floating button
     pcall(FB.Tick, pc)
 
-    -- 3) UMG toggle — recreate if dead
     pcall(function()
         if not Around(STog.UI) then
             STog.Canvas = nil
@@ -1171,14 +1246,12 @@ local function Tick()
         if cur ~= STog._lastState then STog.UpdateUI() end
     end)
 
-    -- 4) Settings menu — re-inject on a slow cadence
     local now = os.clock()
     if now - _menuTickAt > 1.0 then
         _menuTickAt = now
         pcall(Menu.Wire)
     end
 
-    -- 5) Diag overlay
     if A.Config.SpeedHack and SH.diagMsg ~= "" and SH.lastBeatTick > 0 then
         local t = os.clock()
         if not SH.lastDiagShow or t - SH.lastDiagShow > 1.0 then
@@ -1209,7 +1282,7 @@ local function EnsureTimer(pc)
 end
 
 -- ----------------------------------------------------------------------------
--- BOOT — no auth gate, shield installs immediately
+-- BOOT
 -- ----------------------------------------------------------------------------
 pcall(function()
     Shield.InstallAll()
@@ -1217,10 +1290,9 @@ pcall(function()
     STog.Start()
     local pc = GetCurrentPC()
     if pc then EnsureTimer(pc) end
-    OnScreen("[Wajdaan] Standalone loaded. Shield active. Speed ready.")
+    OnScreen("[Wajdaan] Standalone loaded. Shield active. Bypass armed.")
 end)
 
--- Also attach a fallback ticker in case the PC timer path fails early
 local _fallbackAt = 0
 local function FallbackTick()
     local pc = GetCurrentPC()
